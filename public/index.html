@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test Chamber Theory</title>
+<meta name="claude:search" content="An open-world office comedy in a 3D lab, seen from an angled camera. The player walks a black cut-out new hire around a building with an office, a cafeteria, a basement, a roof and a falling elevator, presses buttons, shoves coworkers, throws office supplies and sets off physics disasters while a deadpan narrator comments. An incident log tracks what has gone wrong. Played by touch, mouse or keyboard. Also: physics sandbox, office simulator, browser game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<style>
+:root{color-scheme:dark;--navy:#1b2d31;--cyan:#32afd9;--yel:#ecd247;--ink:#0a0d12}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#314645;color:#fff;font:16px/1.4 Arial,Helvetica,sans-serif;overscroll-behavior:none}
+body{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#c{touch-action:none}#h{pointer-events:none}
+#shade{position:fixed;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 45% 42%,transparent 45%,#0a141866 100%)}
+h1,h2,p{margin:0}
+h1{font:italic bold clamp(46px,min(14.5vw,12vh),100px)/.93 Arial,Helvetica,sans-serif;text-transform:uppercase;letter-spacing:-.03em;-webkit-text-stroke:.15em var(--ink);paint-order:stroke fill}
+h1 b{color:var(--yel)}
+#title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:68px 18px max(26px,5vh);text-align:center;pointer-events:none}
+#title div{pointer-events:auto;width:min(340px,100%)}
+@media(min-aspect-ratio:12/10){#title{align-items:flex-start;justify-content:center;text-align:left;gap:4vh;padding:20px 5vw}}
+button{font:italic bold 18px/1.1 Arial,Helvetica,sans-serif;min-height:46px;padding:10px 16px;border:0;border-left:4px solid var(--cyan);border-radius:2px;background:var(--navy);color:#fff;cursor:pointer;touch-action:manipulation;outline:1px solid #dfe4e6}
+button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+button.go{background:var(--yel);color:var(--ink);border-left-color:var(--ink);width:100%;min-height:58px;font-size:22px}
+#bar{position:fixed;top:12px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+#undo{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+#undo button{background:var(--yel);color:var(--ink);border-left-color:var(--ink)}
+#bar button{font-size:14px;min-height:44px;padding:8px 12px}
+#act,#jump{position:fixed;border-radius:50%;border:4px solid var(--ink);outline:1.5px solid #dfe4e6;touch-action:none;padding:4px}
+#act{right:18px;bottom:calc(max(22px,4vh) + 56px);width:104px;height:104px;background:var(--yel);color:var(--ink);font-size:16px}
+#act:disabled{opacity:.45}
+#jump{right:126px;bottom:max(22px,4vh);width:76px;height:76px;font-size:15px}
+@media(hover:hover) and (pointer:fine){#act,#jump{display:none}}
+#lift{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;gap:6px;width:min(280px,80vw);padding:10px;background:var(--navy);border-left:5px solid var(--cyan);outline:1px solid #dfe4e6}
+#lift button{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0f1d21;outline:0;border-left-color:var(--yel)}
+#lift button:focus-visible{outline:3px solid var(--cyan)}
+#lift span{font-size:14px;color:var(--yel)}
+#lift button:disabled{opacity:.5}
+#cap{position:fixed;left:50%;bottom:max(172px,24vh);transform:translateX(-50%);width:min(620px,88vw);text-align:center;font-weight:bold;font-size:clamp(19px,2.7vh,27px);line-height:1.25;-webkit-text-stroke:.24em var(--ink);paint-order:stroke fill;pointer-events:none;text-wrap:balance}
+@media(min-aspect-ratio:12/10){#cap{bottom:9vh}}
+#cap b{color:var(--yel)}
+#panel{position:fixed;inset:0;display:grid;place-items:center;padding:14px;background:#0a1418b0}
+.card{display:flex;flex-direction:column;gap:12px;background:var(--navy);border-left:5px solid var(--cyan);outline:1px solid #dfe4e6;padding:18px;width:min(720px,100%);max-height:100%}
+h2{font:italic bold 28px/1 Arial,Helvetica,sans-serif;text-transform:uppercase}
+#count{color:var(--yel);font-style:italic}
+#list{overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+#list div{background:#0f1d21;padding:9px 11px;display:grid;gap:2px;border-left:3px solid #c8362c}
+#list .ok{border-left-color:#2aa876}
+#list strong{font-style:italic}#list span{font-size:14px;color:#c5d0d3}#list .ok span{color:var(--yel)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="The office"></canvas><div id="shade"></div><canvas id="h"></canvas>
+<div id="cap" aria-live="polite"></div>
+<div id="bar"><button id="snd" aria-pressed="true">Sound on</button><button id="log" hidden>Incidents</button><div id="undo"></div></div>
+<button id="jump" hidden>Jump</button><button id="act" hidden>Act</button>
+<div id="lift" role="group" aria-label="Elevator" hidden></div>
+<section id="title"><h1>Test<br>Chamber<br><b>Theory</b></h1><div><button id="start" class="go">Start work</button></div></section>
+<section id="panel" hidden><div class="card"><h2>Incident log</h2><p id="count"></p><div id="list"></div><button id="close">Back to work</button></div></section>
+<script src="lines.js"></script>
+<script src="voice-times.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
