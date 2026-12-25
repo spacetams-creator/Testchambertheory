@@ -1,8 +1,9 @@
 // The other floors: roof, cafeteria and basement. The office itself is in world.js.
 import * as T from './three.module.min.js';
-import { G, scene, COL, B, Y, O, mesh, merge, sign, solid, push, vmat, rnd, FLOORS, ROOFS, HOLE, LIFT, CHUTE, CEIL, SX, SZ, spots, Prop, outline } from './world.js';
+import { SEVEN, G, scene, COL, B, Y, O, mesh, merge, sign, solid, push, vmat, rnd, FLOORS, ROOFS, HOLE, LIFT, CHUTE, CEIL, SX, SZ, spots, Prop, outline } from './world.js';
+export const BOSS = { x: 34.4, z: 325.8 };
 const K = 40, put = (t, x, z, yaw = 0, y = 0) => new Prop(t, x, y, z, yaw), P2 = Math.PI / 2; export let soupPot, ceilings = [], weatherArm;
-const F = id => FLOORS.find(f => f.id === id);
+const F = id => [...FLOORS, SEVEN].find(f => f.id === id);
 function ground(x0, z0, w, d, tone, tapes, tile = 2) {
   const c = document.createElement('canvas'); c.width = w * K; c.height = d * K; const x = c.getContext('2d'); x.scale(K, K); x.fillStyle = tone; x.fillRect(0, 0, w, d); x.translate(-x0, -z0);
   for (let i = 0; i < w; i += tile) for (let j = 0; j < d; j += tile) { const k = (i * 7 + j * 13) % 10 / 10; x.fillStyle = `rgba(${k > .5 ? '255,255,255' : '40,50,60'},${Math.abs(k - .5) * .16})`; x.fillRect(x0 + i, z0 + j, tile, tile); }
@@ -27,10 +28,25 @@ function shell(f, a, b, doors) { // back walls, pipes and front kerb, like the o
 export function floors() {
   const tapes = z => [[HOLE.x - 2.5, z + HOLE.z - 2.5, 5, 5], [LIFT.x - 2.1, z + .1, 4.2, 4.1]];
   const arrow = new T.ShapeGeometry(new T.Shape([[-.2, -.85], [.2, -.85], [.2, .1], [.62, .1], [0, .95], [-.62, .1], [-.2, .1]].map(a => new T.Vector2(...a)))), paint = push(new T.MeshLambertMaterial({ color: COL.yel }), 1.24);
-  for (const f of FLOORS) { // the way to the elevator: a lit sign and arrows on the floor
+  for (const f of [...FLOORS, SEVEN]) { // the way to the elevator: a lit sign and arrows on the floor
     const z = f.z + LIFT.z; mesh([[B(3.6, .82, .14), COL.ink, 0, 3.12, -1.5], [B(.14, .82, 3.1), COL.ink, -1.72, 3.12, 0]], LIFT.x, 0, z, false);
     const a = sign('ELEVATOR', 3.4, .66, { bg: COL.yel, col: COL.ink, plain: true }), b = sign('ELEVATOR', 2.9, .66, { bg: COL.yel, col: COL.ink, plain: true }); a.position.set(LIFT.x, 3.12, z - 1.42); b.position.set(LIFT.x - 1.64, 3.12, z); b.rotation.y = P2;
     if (f.id !== 'office') word('ELEVATOR', 25, f.z + 6, 4); for (let i = 0; i < 3; i++) { const m = new T.Mesh(arrow, paint); m.rotation.x = -P2; m.position.set(25, .02, f.z + 8.2 + i * 2.3); scene.add(m); }
+  }
+  /* management: nobody has seen the manager */ {
+    const f = F('mgmt'), z = f.z, q = shell(f, '#7b6f69', '#5f5a5e', [13.5]); ground(f.x0, z, 30, 24, '#a9a3a0', tapes(z)); plate('MANAGEMENT · FLOOR 3', 18.6, z, 4); word('PLEASE WAIT', 16.6, z + 13.4, 6); word('HEATING', 23, z + 20.3, 4.4);
+    const rug = new T.Mesh(new T.PlaneGeometry(9.4, 8.6), push(new T.MeshLambertMaterial({ color: '#6b2f35' }), 1.24)); rug.rotation.x = -P2; rug.position.set(34.4, .015, z + 7.4); rug.receiveShadow = true; scene.add(rug);
+    q.push([B(9.4, .02, .12), COL.yel, 34.4, .02, z + 11.7], [B(.12, .02, 8.6), COL.yel, 29.7, .02, z + 7.4]); for (let i = 0; i < 4; i++) { const x = 30.6 + i * 2.5; q.push([B(1.5, 1.9, .1), COL.yel, x, 2.15, z + .06], [B(1.3, 1.7, .1), '#d8d2c4', x, 2.15, z + .08]); if (i < 3) q.push([new T.SphereGeometry(.3, 18, 12).scale(1, 1, .12), COL.ink, x, 2.4, z + .15], [B(.72, .6, .06), COL.ink, x, 1.62, z + .14]); }
+    const who = sign('?', 1, 1.4, { col: COL.ink, plain: true }); who.position.set(38.1, 2.15, z + .15); const now = sign('NOW SERVING 3', 2.6, .5, { bg: COL.ink, col: COL.red, plain: true }), you = sign('YOU ARE 4812', 2.6, .5, { bg: COL.ink, col: COL.yel, plain: true }); for (const [m, y] of [[now, 2.7], [you, 2.15]]) { m.rotation.y = P2; m.position.set(f.x0 + .12, y, z + 11.4); }
+    mesh(q, 0, 0, 0, true, 0);
+    mesh([[B(4.4, .14, 1.5), '#4a2c22', 0, .9, 0], [B(4.2, .84, .14), '#5b382b', 0, .42, .62], [B(.14, .84, 1.3), '#5b382b', -2.05, .42, 0], [B(.14, .84, 1.3), '#5b382b', 2.05, .42, 0], [B(1.5, .26, .05), COL.yel, 0, .5, .71]], 34.4, 0, z + 7.6); solid(34.4, z + 7.6, 4.4, 1.5, .97); const mt = sign('THE MANAGER', 1.44, .22, { col: COL.ink, plain: true, size: .9 }); mt.position.set(34.4, .5, z + 8.35);
+    mesh([[B(1.1, .2, 1), COL.ink, 0, .55, 0], [B(1.1, 2.1, .2), COL.ink, 0, 1.6, -.5], [B(.9, .1, .22), COL.yel, 0, 2.68, -.5], [B(.16, .5, .9), COL.ink, -.6, .85, 0], [B(.16, .5, .9), COL.ink, .6, .85, 0], [Y(.08, .4, 10), COL.metal, 0, .25, 0], [Y(.5, .08, 18), COL.metal, 0, .04, 0]], BOSS.x, 0, BOSS.z);
+    put('stamp', 33.2, z + 7.7, 0, .98); put('stapler', 35.5, z + 7.5, 1, .98); put('paper', 35.9, z + 7.8, .5, .98); for (let i = 0; i < 5; i++) put('chair', 11.2, z + 8 + i * 1.5, P2); for (const [a, b] of [[30.2, 1.2], [39, 11], [10.9, 6.2], [10.9, 16.4], [38.8, 22.8], [28.2, 1]]) put('plant', a, z + b, a); put('table', 31.5, z + 18.5); put('sandwich', 31.5, z + 18.4, 1, .78); for (const [a, b] of [[30.4, 19], [32.7, 18.6]]) put('stool', a, z + b, a); put('cabinet', 22, z + .6); put('cabinet', 21, z + .6); put('sofa', 38.9, z + 17.6, -P2); put('bin', 37.6, z + 6.6); put('cooler', 15.8, z + .7); put('ext', 16.8, z + .8); put('rocket', 16, z + 21, 1);
+    for (const [a, b] of [[14, 8.4], [14, 12], [18, 6], [27.6, 8], [28.4, 13], [36, 14.4], [31, 16.4], [18, 21], [28, 21], [16, 16]]) spots.push({ x: a, z: z + b });
+  }
+  /* the floor that does not exist */ {
+    const f = SEVEN, z = f.z, q = shell(f, '#3d4347', '#33383c', [13.5]); ground(f.x0, z, 30, 24, '#59636a', []); plate('FLOOR -7', 30.4, z, 2.6); word('DOES NOT EXIST', 24, z + 21.6, 8); const d = sign('DAY 14,612', 3, .8, { col: '#aab4b8', plain: true }); d.position.set(35.6, 2.6, z + .04); for (let i = 0; i < 44; i++) { const g = Math.floor(i / 5), k = i % 5; if (k < 4) q.push([B(.04, .4, .02), '#8c979c', 32.4 + g * .75 + k * .12, 1.7 - (g > 8 ? .6 : 0), z + .02]); else q.push([B(.6, .04, .02), '#8c979c', 32.4 + g * .75 + .18, 1.7, z + .03, [0, 0, .5]]); }
+    mesh(q, 0, 0, 0, true, 0); for (const b of [10.4, 14, 17.6]) for (const a of [14, 18.4, 22.8, 27.2, 31.6, 36]) { put('desk', a, z + b); put('computer', a - .15, z + b - .08, Math.PI + .2, .76); put('chair', a + .1, z + b - 1.05, Math.PI); put('mug', a + .5, z + b - .1, 0, .76); } put('plant', 38.6, z + 1.4); put('plant', 11, z + 22.6); for (const [a, b] of [[24.8, 12], [29.4, 15.8], [20.6, 15.8]]) spots.push({ x: a, z: z + b });
   }
   /* cafeteria */ {
     const f = F('cafe'), z = f.z, q = shell(f, '#a39d92', '#807f7f', [21.4, 36.5]); ground(f.x0, z, 30, 24, '#b9b8b0', tapes(z)); plate('CAFETERIA · FLOOR 1', 31.2, z, 3.8); word('SOUP', 17.4, z + 5.6, 2.4); word('HEATING', 23, z + 20.3, 4.4);
@@ -39,7 +55,7 @@ export function floors() {
     q.push([B(1, 2, .8), COL.red, 39.2, 1, z + 8], [B(.05, 1.3, .55), '#cfe6ee', 38.68, 1.15, z + 8], [B(1, 2, .8), COL.desk, 39.2, 1, z + 9.2], [B(.05, 1.3, .55), '#cfe6ee', 38.68, 1.15, z + 9.2]); solid(39.2, z + 8.6, 1, 2.1, 2); solid(15.4, z + .55, 9, .9, 1);
     mesh(q, 0, 0, 0, true, 0); soupPot = mesh([[Y(.62, .75, 24), COL.metal, 0, .38, 0], [Y(.65, .06, 24), COL.pipe, 0, .76, 0], [Y(.56, .02, 24), '#c8762e', 0, .77, 0], [B(.16, .06, .1), COL.dark, -.68, .6, 0], [B(.16, .06, .1), COL.dark, .68, .6, 0]], 17.2, .98, z + .6);
     for (const [a, b] of [[13.6, 8.5], [18.4, 9.6], [13.6, 14], [31, 7], [35.6, 8], [31.4, 13], [36, 14.5], [15, 20], [32, 19.4]]) { put('table', a, z + b); for (let i = 0; i < 3; i++) { const r = i * 2.1 + a; put('stool', a + Math.cos(r) * 1.12, z + b + Math.sin(r) * 1.12, P2 - r); } put('tray', a - .15, z + b - .2, a, .78); if (a % 2 < 1) put('sandwich', a + .35, z + b + .15, b, .78); else put('mug', a + .4, z + b + .1, 0, .78); }
-    put('fridge', 20.4, z + .6); put('sofa', 11.1, z + 11.2, P2); for (const [a, b] of [[10.8, 5.6], [28.6, 1], [39.2, 1], [39.2, 22.8], [10.8, 23.2]]) put('plant', a, z + b, a); put('bin', 20.8, z + 5.5); put('bin', 28, z + 9); put('cooler', 29.8, z + .7); put('rocket', 28.6, z + 20.6, 2);
+    put('fridge', 20.4, z + .6); put('sofa', 11.1, z + 11.2, P2); for (const [a, b] of [[10.8, 5.6], [28.6, 1], [39.2, 1], [39.2, 22.8], [10.8, 23.2]]) put('plant', a, z + b, a); put('bin', 20.8, z + 5.5); put('bin', 28, z + 9); put('cooler', 29.8, z + .7); put('ext', 27.4, z + .9); put('rocket', 28.6, z + 20.6, 2);
     for (const [a, b] of [[15.5, 4], [21, 7], [16, 11.6], [28.6, 6], [33.4, 10.6], [29, 16], [18, 17.6], [34, 17], [26.4, 21.6], [20, 21.6], [37.8, 11.4]]) spots.push({ x: a, z: z + b });
   }
   /* basement */ {
