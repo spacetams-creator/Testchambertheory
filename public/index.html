@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Test Chamber Theory</title>
-<meta name="claude:search" content="An open-world office comedy in a 3D lab, seen from an angled camera. The player walks a black cut-out new hire around a building with an office, a cafeteria, a basement, a roof and a falling elevator, presses buttons, shoves coworkers, throws office supplies and sets off physics disasters while a deadpan narrator comments. An incident log tracks what has gone wrong. Played by touch, mouse or keyboard. Also: physics sandbox, office simulator, browser game.">
+<meta name="claude:search" content="An open-world office comedy in a 3D lab, seen from an angled camera. The player walks a black cut-out new hire around a building with a management floor, an office, a cafeteria, a basement, a roof and a falling elevator, presses buttons, shoves coworkers, throws office supplies and sets off physics disasters while a deadpan narrator comments. An incident log tracks what has gone wrong. Played by touch, mouse or keyboard. Also: physics sandbox, office simulator, browser game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <style>
 :root{color-scheme:dark;--navy:#1b2d31;--cyan:#32afd9;--yel:#ecd247;--ink:#0a0d12}
@@ -31,15 +31,20 @@ button.go{background:var(--yel);color:var(--ink);border-left-color:var(--ink);wi
 #act:disabled{opacity:.45}
 #jump{right:126px;bottom:max(22px,4vh);width:76px;height:76px;font-size:15px}
 @media(hover:hover) and (pointer:fine){#act,#jump{display:none}}
-#lift{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;gap:6px;width:min(280px,80vw);padding:10px;background:var(--navy);border-left:5px solid var(--cyan);outline:1px solid #dfe4e6}
-#lift button{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0f1d21;outline:0;border-left-color:var(--yel)}
-#lift button:focus-visible{outline:3px solid var(--cyan)}
+#lift,#orders{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;gap:6px;width:min(280px,80vw);padding:10px;background:var(--navy);border-left:5px solid var(--cyan);outline:1px solid #dfe4e6}
+#orders{top:44%}#orders p{font-style:italic;color:var(--yel);padding:2px 4px}#orders button{font-size:16px}
+#shot{min-height:0;flex:1 1 auto;max-height:62vh;object-fit:contain;align-self:center;max-width:100%;-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row button{flex:1 1 150px}
+#lift button,#orders button{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0f1d21;outline:0;border-left-color:var(--yel)}
+#lift button:focus-visible,#orders button:focus-visible{outline:3px solid var(--cyan)}
 #lift span{font-size:14px;color:var(--yel)}
 #lift button:disabled{opacity:.5}
 #cap{position:fixed;left:50%;bottom:max(172px,24vh);transform:translateX(-50%);width:min(620px,88vw);text-align:center;font-weight:bold;font-size:clamp(19px,2.7vh,27px);line-height:1.25;-webkit-text-stroke:.24em var(--ink);paint-order:stroke fill;pointer-events:none;text-wrap:balance}
 @media(min-aspect-ratio:12/10){#cap{bottom:9vh}}
 #cap b{color:var(--yel)}
-#panel{position:fixed;inset:0;display:grid;place-items:center;padding:14px;background:#0a1418b0}
+#shift{position:fixed;left:12px;bottom:max(14px,2vh);font-size:14px;min-height:44px;padding:8px 12px}
+#rl{display:grid;gap:8px;overflow:auto}#rl div{background:#0f1d21;padding:10px 12px;border-left:3px solid #c8362c;display:flex;justify-content:space-between;gap:12px}#rl .ok{border-left-color:#2aa876}#rl strong{font-style:italic}#rl span{color:var(--yel);text-align:right;flex:none;max-width:52%}#rs{font-style:italic}
+#panel,#review{position:fixed;inset:0;display:grid;place-items:center;padding:14px;background:#0a1418b0}
 .card{display:flex;flex-direction:column;gap:12px;background:var(--navy);border-left:5px solid var(--cyan);outline:1px solid #dfe4e6;padding:18px;width:min(720px,100%);max-height:100%}
 h2{font:italic bold 28px/1 Arial,Helvetica,sans-serif;text-transform:uppercase}
 #count{color:var(--yel);font-style:italic}
@@ -56,8 +61,11 @@ h2{font:italic bold 28px/1 Arial,Helvetica,sans-serif;text-transform:uppercase}
 <div id="bar"><button id="snd" aria-pressed="true">Sound on</button><button id="log" hidden>Incidents</button><div id="undo"></div></div>
 <button id="jump" hidden>Jump</button><button id="act" hidden>Act</button>
 <div id="lift" role="group" aria-label="Elevator" hidden></div>
+<div id="orders" role="group" aria-label="Orders" hidden></div>
 <section id="title"><h1>Test<br>Chamber<br><b>Theory</b></h1><div><button id="start" class="go">Start work</button></div></section>
-<section id="panel" hidden><div class="card"><h2>Incident log</h2><p id="count"></p><div id="list"></div><button id="close">Back to work</button></div></section>
+<button id="shift" hidden>Shift 0/3</button>
+<section id="review" hidden><div class="card"><h2 id="rt"></h2><p id="rs"></p><div id="rl"></div><div class="row"><button id="rshare">Make a report to share</button><button id="rclose">Back to work</button></div></div></section>
+<section id="panel" hidden><div class="card"><h2>Incident log</h2><p id="count"></p><div id="list"></div><img id="shot" alt="Your incident report" hidden><div class="row"><button id="share" class="go2">Make a report to share</button><button id="close">Back to work</button></div></div></section>
 <script src="lines.js"></script>
 <script src="voice-times.js"></script>
 <script type="module" src="main.js"></script>
