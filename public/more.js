@@ -1,6 +1,6 @@
 // Floor -7, name badges, the portable hole, the fire drill, Employee of the Month and the daily shift.
 import * as T from './three.module.min.js';
-import { G, scene, COL, VIEW, merge, mesh, outline, vmat, sign, B, Y, O, clamp, lerp, rnd, solid, region, props, HOLE, LIFT, FLOORS, SEVEN, byId, floorOf, below, devices, spots, Prop, groundAt } from './world.js';
+import { G, scene, COL, VIEW, merge, mesh, outline, vmat, sign, B, Y, O, clamp, lerp, rnd, solid, region, props, HOLE, LIFT, FLOORS, SEVEN, byId, floorOf, below, devices, spots, Prop, groundAt, inDrop } from './world.js';
 import { people, ev, Person, newGear } from './people.js';
 import { S, E, INC, inc, machine, vol, foam } from './events.js';
 import { say, hit } from './audio.js';
@@ -16,7 +16,7 @@ function talk() { const y = you(); hit('click', .8); old.say(TALK[old.talk], 3);
 
 /* ---------- name badges ---------- */
 const ident = p => p.badge || p.base || p.name.replace(/^(SENIOR|VICE|CHIEF) /, '');
-export const swapOK = q => !q.copy && !q.stay && q !== S.you && !(you().bal > 0) && (q.fixed ? S.found.pam && ident(you()) !== 'PAM' : (q.state === 'rag' || q.state === 'up') && q.t > .25 && ident(q) !== ident(you()));
+export const swapOK = q => !q.copy && !q.stay && !q.ctrl && q !== S.you && !(you().bal > 0) && (q.fixed ? S.found.pam && ident(you()) !== 'PAM' : (q.state === 'rag' || q.state === 'up') && q.t > .25 && ident(q) !== ident(you()));
 const WEAR = ['hat', 'bow', 'tie'];
 function swap(q, quiet) { const y = you(), a = ident(y), b = ident(q); y.badge = b; q.badge = a; q.base = a; q.name = (['', 'SENIOR ', 'VICE ', 'CHIEF '][q.rank || 0]) + a; const mine = y.gear.filter(g => WEAR.includes(g[0])), his = q.gear.filter(g => WEAR.includes(g[0])); y.gear = y.gear.filter(g => !mine.includes(g)).concat(his); q.gear = q.gear.filter(g => !his.includes(g)).concat(mine); y.base = b; y.name = b; y.unseen = b === 'PAM'; hit('click', 1.3); hit('approved', 1.4, .5); if (quiet) return; inc('badge'); if (b === 'KEVIN') inc('asKevin'); say({ KEVIN: 'b_kevin', PAM: 'b_pam', GARY: 'b_gary', HR: 'b_hr', YOU: 'b_you' }[b] || 'b_any', { force: true, every: 5 }); }
 function ownBadge() { for (let i = 0; i < 6 && ident(you()) !== 'YOU'; i++) { const q = people.find(p => p !== you() && ident(p) === 'YOU' && !p.stay && !p.copy); if (!q) { you().badge = you().base = you().name = 'YOU'; you().unseen = false; break; } swap(q, true); } }
@@ -67,7 +67,7 @@ function star(dt) {
 }
 
 /* ---------- your shift ---------- */
-const POOL = [['soup', 'Go swimming in the soup'], ['kevin', 'Stop Kevin before he presses something'], ['jump', 'Jump at the last second in a falling elevator'], ['rewind', 'Send the cafeteria back ten seconds'], ['magall', 'Be so magnetic the elevator comes to you'], ['other', 'Visit another building'], ['king', 'Become king of the ants'], ['copykev', 'Make a second Kevin'], ['domino', 'Flatten Procurement'], ['hole', 'Approve the hole'], ['retall', 'Return everything in Lost and Found'], ['grav', 'Work on the ceiling'], ['weather', 'Turn a coworker into weather'], ['holefloor', 'Take the hole to another floor'], ['door', 'Approve a wall'], ['crash', 'Park the rocket chair in a wall'], ['asGary', 'Do Gary’s job for him'], ['drill', 'Put out the fire drill'], ['star', 'Protect the Employee of the Month'], ['phman', 'Drop a coworker one floor'], ['boss', 'Sit in the manager’s chair'], ['visit', 'Visit the Moon branch'], ['throw', 'Throw something while time is stopped'], ['asKevin', 'Be Kevin for a while']];
+const POOL = [['racks', 'Push over a shelf in the Testing Wing'], ['bridge', 'Build a bridge out of dominoes'], ['fork', 'Drive a forklift without a licence'], ['fling', 'Ship a coworker by forklift'], ['fan', 'Fall up the Drop'], ['mattress', 'Land on the safety mattress'], ['agree', 'Lead the focus group off the edge'], ['soup', 'Go swimming in the soup'], ['kevin', 'Stop Kevin before he presses something'], ['jump', 'Jump at the last second in a falling elevator'], ['rewind', 'Send the cafeteria back ten seconds'], ['magall', 'Be so magnetic the elevator comes to you'], ['other', 'Visit another building'], ['king', 'Become king of the ants'], ['copykev', 'Make a second Kevin'], ['domino', 'Flatten Procurement'], ['hole', 'Approve the hole'], ['retall', 'Return everything in Lost and Found'], ['grav', 'Work on the ceiling'], ['weather', 'Turn a coworker into weather'], ['holefloor', 'Take the hole to another floor'], ['door', 'Approve a wall'], ['crash', 'Park the rocket chair in a wall'], ['asGary', 'Do Gary’s job for him'], ['drill', 'Put out the fire drill'], ['star', 'Protect the Employee of the Month'], ['phman', 'Drop a coworker one floor'], ['boss', 'Sit in the manager’s chair'], ['visit', 'Visit the Moon branch'], ['throw', 'Throw something while time is stopped'], ['asKevin', 'Be Kevin for a while']];
 const COUNT = [['shoves', 'Shove 5 coworkers', 5], ['buttons', 'Press 8 buttons', 8], ['stamps', 'Approve 4 things', 4], ['lost', 'Send 6 things to Lost and Found', 6], ['thrown', 'Throw 5 things', 5]], stat = k => k === 'shoves' ? E.shoves : E.stat[k];
 const day = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }; let sh = {}; try { sh = JSON.parse(localStorage.tct_shift || '{}'); } catch {} const seen = {};
 function deal() { if (sh.day === day()) return; let n = 7; for (const c of day()) n = (n * 31 + c.charCodeAt(0)) >>> 0; const r = m => { n = (n * 1103515245 + 12345) >>> 0; return (n >>> 8) % m; }; const a = r(POOL.length), b = (a + 1 + r(POOL.length - 1)) % POOL.length, c = r(COUNT.length); sh = { day: day(), streak: sh.streak || 0, reviewed: 0, tasks: [{ c: COUNT[c][0], t: COUNT[c][1], n: COUNT[c][2], v: 0 }, { i: POOL[a][0], t: POOL[a][1], n: 1, v: 0 }, { i: POOL[b][0], t: POOL[b][1], n: 1, v: 0 }] }; keep(); }
@@ -80,7 +80,7 @@ export function shiftPanel(review) { deal(); const n = done(); $('review').hidde
 
 /* ---------- what the action button does ---------- */
 export function lookMore(y, face, held) {
-  if (held?.type === 'hole') return { k: 'place', label: 'Put the hole down', at: null, face }; if (held?.type === 'ext') return { k: 'spray', label: 'Spray', at: null, face };
+  if (held?.type === 'hole' && !(floorOf(y.p.z)?.wing && (y.p.y < -1 || inDrop(y.p.x + face.x * 1.5, y.p.z + face.z * 1.5, -2.4)))) return { k: 'place', label: 'Put the hole down', at: null, face }; if (held?.type === 'ext') return { k: 'spray', label: 'Spray', at: null, face };
   if (held) return null; if (old.stay && dist(old.p, y.p) < 1.7) return { k: 'talk', label: 'Talk', at: [old.p.x, 1.95, old.p.z] };
   const h = G.ph; if (h && h.F === floorOf(y.p.z)) { const d = Math.hypot(h.x - y.p.x, h.z - y.p.z); if (d < 1.55 && y.p.y > -.2) return { k: 'takeHole', label: 'Pick up the hole', at: [h.x, h.wall ? 1.9 : .3, h.z] }; } return null; }
 export function actMore(t, drop, take) {

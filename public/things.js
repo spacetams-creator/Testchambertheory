@@ -1,13 +1,13 @@
 // Orders from the manager, the APPROVED stamp, the magnet and the incident report.
 import * as T from './three.module.min.js';
-import { G, scene, COL, VIEW, mesh, sign, B, Y, O, clamp, lerp, rnd, boxes, solid, region, props, HOLE, LIFT, FLOORS, byId, floorOf, below, CHUTE, devices, spots, copyProp, CEIL, SX, SZ } from './world.js';
+import { G, scene, COL, VIEW, mesh, sign, B, Y, O, clamp, lerp, rnd, boxes, solid, region, props, HOLE, LIFT, FLOORS, byId, floorOf, below, CHUTE, devices, spots, copyProp, CEIL, SX, SZ, WING, STOPS } from './world.js';
 import { people, ev, giveCrown } from './people.js';
 import { S, E, INC, inc, press, machine, near, vol, holeAt } from './events.js';
 import { say, hit } from './audio.js';
 import { BOSS } from './floors.js';
 Object.assign(E, { marks: [], doors: [], staffers: [], auto: [], cctv: null, mag: null });
 INC.push(...[['mgmt', 'Went to see the manager', 'Floor 3. Please wait'], ['boss', 'Became the manager', 'The chair is free'], ['orders', 'Gave every order', 'Eight ways to manage'], ['stamp', 'Approved something', 'A stamp lies around in HR'], ['mug', 'Promoted an object', 'It has potential'], ['door', 'Approved a wall', 'Stand close and stamp'], ['hole', 'Made the hole official', 'It could be bigger'], ['promo', 'Reached CHIEF', 'Approve someone three times'], ['magnet', 'Everything was magnetic', 'Facilities has a switch'], ['magall', 'Attracted the elevator', 'Stay magnetic until the end'], ['share', 'Filed a report', 'Open this log and share']].map(([id, name, hint]) => ({ id, name, hint })));
-const add = (o, id) => { G.groups?.[id]?.add(o); return o; }, up = new T.Vector3(0, 1, 0), v1 = new T.Vector3(), staff = id => people.filter(p => p !== S.you && !p.fixed && floorOf(p.p.z) && p.state !== 'loop' && p.state !== 'soup' && (!id || region(p.p.z) === id));
+const add = (o, id) => { G.groups?.[id]?.add(o); return o; }, up = new T.Vector3(0, 1, 0), v1 = new T.Vector3(), staff = id => people.filter(p => p !== S.you && !p.fixed && !p.local && floorOf(p.p.z) && region(p.p.z) !== 'wing' && p.state !== 'loop' && p.state !== 'soup' && (!id || region(p.p.z) === id));
 const look = (id, x, z, t) => { E.cctv = { x, z: byId(id).z + z, t }; };
 const later = []; const after = (t, f) => later.push({ t, f });
 const free = p => { p.route = null; p.busy = null; p.trip = null; p.bal = 0; p.gate = 0; };
@@ -50,7 +50,7 @@ export function approve(t, by) {
   else if (t.kind === 'hole') { E.bigHole = 30; inc('hole'); say('st_hole', { force: true, every: 10 }); hit('rumble'); }
   else { inc('door'); doorway(t, by); say(t.kind === 'wall' ? 'st_wall' : 'st_outer', { force: true, every: 14 }); }
 }
-function promote(q) { if (q.fixed) { say('st_pam', { force: true, every: 5 }); return; } q.base ||= q.name; q.rank = Math.min(3, (q.rank || 0) + 1); q.name = RANK[q.rank] + q.base; q.want = 1 + q.rank * .17; if (q.rank === 3) { inc('promo'); giveCrown(q); say('st_chief', { force: true, every: 6 }); } else if (q === S.you) say('st_you', { force: true, every: 10 }); else if (q === S.kevin) { E.kevFast = 45; E.kevT = Math.min(E.kevT, 2); say('st_kevin', { force: true, every: 10 }); } else say('st_man', { every: 12 }); if (q !== S.you) q.say('thank you.', 2); }
+function promote(q) { if (q.ctrl) { E.control?.(); return; } if (q.fixed) { say('st_pam', { force: true, every: 5 }); return; } q.base ||= q.name; q.rank = Math.min(3, (q.rank || 0) + 1); q.name = RANK[q.rank] + q.base; q.want = 1 + q.rank * .17; if (q.rank === 3) { inc('promo'); giveCrown(q); say('st_chief', { force: true, every: 6 }); } else if (q === S.you) say('st_you', { force: true, every: 10 }); else if (q === S.kevin) { E.kevFast = 45; E.kevT = Math.min(E.kevT, 2); say('st_kevin', { force: true, every: 10 }); } else say('st_man', { every: 12 }); if (q !== S.you) q.say('thank you.', 2); }
 const frameParts = [[B(1.7, 2.6, .22), '#2b3236', 0, 1.3, 0], [B(1.24, 2.25, .3), '#07090c', 0, 1.13, 0], [B(1.7, .3, .32), '#2aa876', 0, 2.5, 0], [B(.12, 2.4, .32), '#2aa876', -.78, 1.2, 0], [B(.12, 2.4, .32), '#2aa876', .78, 1.2, 0]];
 function doorway(t, by) {
   const F = floorOf(by.p.z), s = t.kind === 'wall' ? t.b.wall : t.s; let x, z;

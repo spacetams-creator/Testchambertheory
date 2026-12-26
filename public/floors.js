@@ -1,6 +1,6 @@
 // The other floors: roof, cafeteria and basement. The office itself is in world.js.
 import * as T from './three.module.min.js';
-import { SEVEN, G, scene, COL, B, Y, O, mesh, merge, sign, solid, push, vmat, rnd, FLOORS, ROOFS, HOLE, LIFT, CHUTE, CEIL, SX, SZ, spots, Prop, outline } from './world.js';
+import { SEVEN, STOPS, G, scene, COL, B, Y, O, mesh, merge, sign, solid, push, vmat, rnd, FLOORS, ROOFS, HOLE, LIFT, CHUTE, CEIL, SX, SZ, spots, Prop, outline } from './world.js';
 export const BOSS = { x: 34.4, z: 325.8 };
 const K = 40, put = (t, x, z, yaw = 0, y = 0) => new Prop(t, x, y, z, yaw), P2 = Math.PI / 2; export let soupPot, ceilings = [], weatherArm;
 const F = id => [...FLOORS, SEVEN].find(f => f.id === id);
@@ -28,7 +28,7 @@ function shell(f, a, b, doors) { // back walls, pipes and front kerb, like the o
 export function floors() {
   const tapes = z => [[HOLE.x - 2.5, z + HOLE.z - 2.5, 5, 5], [LIFT.x - 2.1, z + .1, 4.2, 4.1]];
   const arrow = new T.ShapeGeometry(new T.Shape([[-.2, -.85], [.2, -.85], [.2, .1], [.62, .1], [0, .95], [-.62, .1], [-.2, .1]].map(a => new T.Vector2(...a)))), paint = push(new T.MeshLambertMaterial({ color: COL.yel }), 1.24);
-  for (const f of [...FLOORS, SEVEN]) { // the way to the elevator: a lit sign and arrows on the floor
+  for (const f of STOPS) { // the way to the elevator: a lit sign and arrows on the floor
     const z = f.z + LIFT.z; mesh([[B(3.6, .82, .14), COL.ink, 0, 3.12, -1.5], [B(.14, .82, 3.1), COL.ink, -1.72, 3.12, 0]], LIFT.x, 0, z, false);
     const a = sign('ELEVATOR', 3.4, .66, { bg: COL.yel, col: COL.ink, plain: true }), b = sign('ELEVATOR', 2.9, .66, { bg: COL.yel, col: COL.ink, plain: true }); a.position.set(LIFT.x, 3.12, z - 1.42); b.position.set(LIFT.x - 1.64, 3.12, z); b.rotation.y = P2;
     if (f.id !== 'office') word('ELEVATOR', 25, f.z + 6, 4); for (let i = 0; i < 3; i++) { const m = new T.Mesh(arrow, paint); m.rotation.x = -P2; m.position.set(25, .02, f.z + 8.2 + i * 2.3); scene.add(m); }
