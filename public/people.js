@@ -1,11 +1,11 @@
 // The staff: flat black cut-outs facing the camera, their ragdolls, and what they do all day.
 import * as T from './three.module.min.js';
-import { G, scene, COL, VIEW, merge, mesh, vmat, outline, B, Y, O, clamp, lerp, rnd, boxes, groundAt, pushOut, force, region, throughHatch, path, spots, props, HOLE, MOON, LIFT, HATCH, CEIL, floorOf, below, upside } from './world.js';
+import { G, scene, COL, VIEW, merge, mesh, vmat, outline, B, Y, O, clamp, lerp, rnd, boxes, groundAt, pushOut, force, region, throughHatch, path, spots, props, HOLE, MOON, LIFT, HATCH, CEIL, floorOf, below, upside, VOID, seen, inDrop } from './world.js';
 export const people = [], ev = {}; export const newGear = n => [n, item(n)]; // ev: called when something happens to someone
 const R = VIEW.right, K = VIEW.back, U = new T.Vector3(0, 1.1, 0), v = () => new T.Vector3(), a1 = v(), a2 = v(), a3 = v(), side = v(), m4 = new T.Matrix4();
 const HIP = .44, NECK = 1.1, HEAD = 1.43, ARM = [.37, .36], LEG = .46;
 
-const BLACK = new T.MeshLambertMaterial({ color: '#ffffff' }), INKC = new T.Color('#0b0c0e'), COPY = new T.Color('#78828a'), MAX = 34;
+const BLACK = new T.MeshLambertMaterial({ color: '#ffffff' }), INKC = new T.Color('#0b0c0e'), COPY = new T.Color('#78828a'), MAX = 64;
 const torso = new T.LatheGeometry([[0, .8], [.1, .8], [.17, .77], [.24, .7], [.275, .6], [.3, .3], [.335, 0], [0, 0]].map(p => new T.Vector2(...p)), 24).scale(1, 1, .5).translate(0, -.1, 0); torso.computeVertexNormals();
 const down = (r0, r1, l) => new T.CylinderGeometry(r0, r1, l, 12).translate(0, -l / 2, 0);
 const parts = { head: [new T.SphereGeometry(.33, 28, 20).scale(1.06, 1, .8), 1], torso: [torso, 1], arm: [down(.068, .055, ARM[0]), 2], fore: [down(.055, .045, ARM[1]), 2], joint: [new T.SphereGeometry(.055, 10, 8), 4], leg: [down(.1, .105, LEG), 2] };
@@ -43,7 +43,7 @@ export class Person {
   constructor(name, x, z, who = '') {
     Object.assign(this, { name, who, p: new T.Vector3(x, 0, z), v: v(), s: 1, f: 1, state: 'stand', t: rnd(0, 9), clock: rnd(0, 9), wait: rnd(0, 6), pts: [...Array(9)].map(v), vel: [...Array(9)].map(v), from: null, bal: 0, route: null, bubble: '', bubT: 0, ground: true, gone: 0, busy: null, home: null });
     this.gear = (who === 'kevin' ? ['hat', 'badge'] : who === 'pam' ? ['bow', 'tail', 'badge'] : who === 'gary' ? ['tie', 'badge'] : who === 'you' ? ['yellow'] : ['badge']).map(n => [n, item(n, n === 'tail' ? .45 : .3)]); this.balls = null; people.push(this); this.shape(); }
-  get fixed() { return this.who === 'pam' && !this.copy; }
+  get fixed() { return this.who === 'pam' && !this.copy || !!this.ctrl; } // nothing moves Pam or the control group
   get flip() { return !this.fixed && upside(this.p.z); }
   say(s, t = 1.6) { this.bubble = s; this.bubT = t; }
   pose(P, out) { const ud = this.flip ? -1 : 1, s = this.s, f = this.f, at = (o, x, y) => o.copy(this.p).addScaledVector(R, x * f * s).addScaledVector(U, y * s * ud), sn = Math.sin, cs = Math.cos, y = P.y || 0, l = P.l; const nx = sn(l) * (NECK - HIP), ny = HIP + y + cs(l) * (NECK - HIP);
@@ -53,17 +53,18 @@ export class Person {
   shape() { const t = this.clock, S = this.state, mv = Math.hypot(this.v.x, this.v.z); let P;
     if (S === 'loop' || S === 'soup') P = POSE.fall(t); else if (this.ride || this.sit) P = POSE.sit(t); else if (this.bal > 0 && !this.ground) P = POSE.hang(t); else if (!this.ground) P = POSE.fall(t * .6); else if (this.carrying) P = POSE.carry(mv > .3 ? t : 0); else if (mv > .3) P = POSE.walk(t); else if (S === 'press') P = POSE.press(t); else if (G.temp < 9 && !this.fixed && S !== 'you') P = POSE.cold(t); else P = (POSE[this.doing] || POSE.stand)(t); this.pose(P, this.pts); }
   knock(x, y, z, spin = 1) { // into a ragdoll
-    if (this.fixed || this.state === 'loop' || this.state === 'soup' || this.gone) return; this.ride = null; this.sit = 0; const was = this.state; if (was !== 'rag') this.vel.forEach(q => q.copy(this.v)); this.state = 'rag'; this.t = 0; this.route = null; if (this.busy) { this.busy = null; } this.drop?.(); this.vel.forEach((q, i) => { const k = i < 2 ? 1 + .35 * spin : i > 6 ? 1 - .35 * spin : 1; q.x += x * k + rnd(-.5, .5); q.y += y + rnd(-.5, .5); q.z += z * k + rnd(-.5, .5); }); if (was !== 'rag') ev.knock?.(this); }
+    if (this.fixed || this.state === 'loop' || this.state === 'soup' || this.gone) return; this.ride = null; this.sit = 0; this.on = null; const was = this.state; if (was !== 'rag') this.vel.forEach(q => q.copy(this.v)); this.state = 'rag'; this.t = 0; this.route = null; if (this.busy) { this.busy = null; } this.drop?.(); this.vel.forEach((q, i) => { const k = i < 2 ? 1 + .35 * spin : i > 6 ? 1 - .35 * spin : 1; q.x += x * k + rnd(-.5, .5); q.y += y + rnd(-.5, .5); q.z += z * k + rnd(-.5, .5); }); if (was !== 'rag') ev.knock?.(this); }
   ragdoll(dt) {
     const P = this.pts, Vv = this.vel, s = this.s, n = Math.min(4, Math.ceil(dt / .009)), d = dt / n; let fast = 0, low = false; const fl = this.flip; const light = this.bal > 0 ? 1.6 : .62;
     for (let q = 0; q < n; q++) { const old = P.map(p => [p.x, p.y, p.z]); for (let i = 0; i < 9; i++) { force(P[i], Vv[i], d, light); P[i].addScaledVector(Vv[i], d); }
       for (let k = 0; k < 6; k++) { for (const [a, b, l0] of LINKS) { let l = l0 * s; if (!l0) l = (a === 7 ? .3 : a === 2 ? .48 : .42) * s; a1.subVectors(P[b], P[a]); const m = a1.length() || .01, c = (m - l) / m / 2 * (a === 7 || a === 0 && b === 2 ? .5 : 1); P[a].addScaledVector(a1, c); P[b].addScaledVector(a1, -c); }
-        for (let i = 0; i < 9; i++) { const r = (i === 0 ? .2 : i < 3 ? .14 : .06) * s, g = groundAt(P[i].x, P[i].z, P[i].y); if (g > -50 && P[i].y < g + r) P[i].y = g + r; if (fl && P[i].y > CEIL - r) P[i].y = CEIL - r; } }
+        for (let i = 0; i < 9; i++) { const r = (i === 0 ? .2 : i < 3 ? .14 : .06) * s, g = groundAt(P[i].x, P[i].z, P[i].y); if (g > VOID && P[i].y < g + r) P[i].y = g + r; if (fl && P[i].y > CEIL - r) P[i].y = CEIL - r; } }
       for (let i = 0; i < 9; i++) { a2.set(P[i].x, P[i].y - .05, P[i].z); if (pushOut(a2, .12 * s, .1)) { P[i].x = a2.x; P[i].z = a2.z; } }
-      for (let i = 0; i < 9; i++) { const o = old[i]; Vv[i].set((P[i].x - o[0]) / d, (P[i].y - o[1]) / d, (P[i].z - o[2]) / d); const g = groundAt(P[i].x, P[i].z, P[i].y); if (g > -50 && P[i].y < g + .24 * s || fl && P[i].y > CEIL - .24 * s) { Vv[i].x *= Math.exp(-d * 7); Vv[i].z *= Math.exp(-d * 7); if (i === 2) low = true; } const sp = Vv[i].length(); if (sp > 24) Vv[i].multiplyScalar(24 / sp); } }
+      for (let i = 0; i < 9; i++) { const o = old[i]; Vv[i].set((P[i].x - o[0]) / d, (P[i].y - o[1]) / d, (P[i].z - o[2]) / d); const g = groundAt(P[i].x, P[i].z, P[i].y); if (g > VOID && P[i].y < g + .24 * s || fl && P[i].y > CEIL - .24 * s) { Vv[i].x *= Math.exp(-d * 7); Vv[i].z *= Math.exp(-d * 7); if (i === 2) low = true; } const sp = Vv[i].length(); if (sp > 24) Vv[i].multiplyScalar(24 / sp); } }
     fast = Vv[2].length(); this.p.set(P[2].x, P[2].y - .15 * s, P[2].z); this.v.copy(Vv[2]); this.ground = low;
     if (this.t > 1.5 && low && fast < .7 && !(G.wind > .1 && this.p.z < 12)) { this.state = 'up'; this.t = 0; this.from = P.map(p => p.clone()); this.p.y = fl ? CEIL : groundAt(this.p.x, this.p.z, this.p.y + .2); this.v.set(0, 0, 0); pushOut(this.p, .3 * s, 1); }
-    if (this.t > 9 && !fl && floorOf(this.p.z) && this.p.y > -.5 && G.wind < .1 && !G.frozen) { this.state = 'stand'; this.p.y = Math.max(0, groundAt(this.p.x, this.p.z, this.p.y + .3)); }
+    if (region(this.p.z) === 'wing') { if (this.t > 1.1 && !low && this.v.y < -9 && this.p.y < -4 || this.t > 7) { this.state = 'stand'; this.ground = low; if (low) this.p.y = groundAt(this.p.x, this.p.z, this.p.y + .3); } } // long falls are done standing up, so you can steer
+    else if (this.t > 9 && !fl && floorOf(this.p.z) && this.p.y > -.5 && G.wind < .1 && !G.frozen) { this.state = 'stand'; this.p.y = Math.max(0, groundAt(this.p.x, this.p.z, this.p.y + .3)); }
   }
   teleport(x, y, z) { const dx = x - this.p.x, dy = y - this.p.y, dz = z - this.p.z; this.p.set(x, y, z); this.pts.forEach(q => { q.x += dx; q.y += dy; q.z += dz; }); }
   common(dt) { // holes, the Moon hatch and falling off things. True if it took over
@@ -72,31 +73,33 @@ export class Person {
     if (this.state === 'loop') { this.t += dt; this.v.y = Math.max(this.who === 'you' && !this.copy ? -7.5 : -13.5, this.v.y - 16 * dt); this.p.y += this.v.y * dt; this.p.x = lerp(this.p.x, HOLE.x + Math.sin(this.clock * 1.1) * .3, dt * 4); this.p.z = lerp(this.p.z, F.z + HOLE.z + Math.cos(this.clock * .9) * .3, dt * 4); if (this.p.y < -2.2) { this.p.y += HOLE.len; this.p.z += below(F).z - F.z; ev.pass?.(this); } this.shape(); if (!G.hole) this.out(); return true; }
     if (throughHatch(this.p)) { const kv = 5; this.teleport(MOON.x + rnd(-3, 3), 1.5, MOON.z - 4); this.state = 'rag'; this.t = 0; this.vel.forEach(q => q.set(rnd(-1, 1), 3, kv)); ev.moon?.(this); return true; }
     if (G.ph && F === G.ph.F && !this.sit && !this.fixed && (G.ph.wall ? this.p.y < 1.6 && Math.hypot(this.p.x - G.ph.x, this.p.z - G.ph.z) < .75 && (this.state === 'rag' || Math.hypot(this.v.x, this.v.z) > .8) : (this.state === 'rag' ? this.p.y < .55 : this.p.y < -.7) && this.p.y > -3 && Math.hypot(this.p.x - G.ph.x, this.p.z - G.ph.z) < G.ph.r + (this.state === 'rag' ? .05 : .25))) { ev.drop?.(this); return true; }
-    if (F && this.p.y < -9) { ev.off?.(this); return true; }
+    if (F && !F.wing && this.p.y < -9) { ev.off?.(this); return true; }
     if (R0 === 'moon' && this.p.y < -7) { this.teleport(MOON.x, 4, MOON.z); this.vel.forEach(q => q.set(0, 0, 0)); this.v.set(0, 0, 0); }
     return false; }
   out(a = rnd(0, 6.3)) { this.state = 'rag'; this.t = 0; const r0 = HOLE.r + .35; this.p.set(HOLE.x + Math.cos(a) * r0, .5, HOLE.z + (floorOf(this.p.z)?.z || 0) + Math.sin(a) * r0); this.shape(); this.vel.forEach(q => q.set(Math.cos(a) * 4 + rnd(-1, 1), 6, Math.sin(a) * 4)); }
   move(dt, wx, wz, speed, grip = 14) { // walking body
-    const k = this.ground ? grip * (G.wet ? .16 : 1) : Math.min(grip, 3); this.v.x += (wx * speed - this.v.x) * Math.min(1, k * dt); this.v.z += (wz * speed - this.v.z) * Math.min(1, k * dt);
+    const wing = region(this.p.z) === 'wing', k = this.ground ? grip * (G.wet ? .16 : 1) * (wing && G.lean ? 1 - .92 * G.lean : 1) : Math.min(grip, 3); this.v.x += (wx * speed - this.v.x) * Math.min(1, k * dt); this.v.z += (wz * speed - this.v.z) * Math.min(1, k * dt);
     const y0 = this.v.y; force(this.p, this.v, dt, this.bal > 0 ? 1.5 : .5); if (this.bal > 0 && region(this.p.z) !== 'shaft') { this.v.y = y0 + (this.v.y - y0) * .16; if (this.who !== 'you') this.v.y += (1.1 - this.v.y) * dt * 2.5; this.v.y = Math.max(this.v.y, -1.1); if (this.p.y > 4.2) { this.p.y = 4.2; this.v.y = Math.min(0, this.v.y); } }
-    this.p.addScaledVector(this.v, dt); const fl = this.flip, bh = 1.6 * this.s; if (fl) this.p.y -= bh; const h = pushOut(this.p, .3 * this.s, bh); if (fl) this.p.y += bh; const g = fl ? -99 : groundAt(this.p.x, this.p.z, this.p.y + .02); this.fell = 0; if (fl) { this.ground = this.p.y >= CEIL - .02 && this.v.y >= 0; if (this.ground) { this.p.y = CEIL; this.v.y = 0; } }
-    if (g > -50 && this.p.y <= g + .02) { if (this.v.y <= 0) { this.fell = -this.v.y; this.p.y = g; this.v.y = 0; this.ground = true; } } else if (!fl && this.p.y > g + .06) this.ground = false;
+    const top = this.p.y; this.p.addScaledVector(this.v, dt); const fl = this.flip, bh = 1.6 * this.s; if (fl) this.p.y -= bh; const h = pushOut(this.p, .3 * this.s, bh); if (fl) this.p.y += bh; const g = fl ? -99 : groundAt(this.p.x, this.p.z, Math.max(top, this.p.y) + .02); this.fell = 0; if (fl) { this.ground = this.p.y >= CEIL - .02 && this.v.y >= 0; if (this.ground) { this.p.y = CEIL; this.v.y = 0; } }
+    if (g > VOID && this.p.y <= g + .02) { if (this.v.y <= 0) { this.fell = -this.v.y; this.p.y = g; this.v.y = 0; this.ground = true; } } else if (!fl && this.p.y > g + .06) this.ground = false;
     const across = this.v.x * R.x + this.v.z * R.z; if (Math.abs(across) > .5) this.f = Math.sign(across);
-    if (Math.hypot(this.v.x, this.v.z) > 1 && this.s > .5) for (const o of props) if (!o.awake && !o.big && !o.held && Math.abs(o.p.y - this.p.y - (fl ? -.3 : .3)) < .5 && Math.hypot(o.p.x - this.p.x, o.p.z - this.p.z) < .42 + o.r * .5) o.push(this.v.x * .7 + rnd(-.4, .4), .8, this.v.z * .7 + rnd(-.4, .4), 2);
+    if (Math.hypot(this.v.x, this.v.z) > 1 && this.s > .5 && region(this.p.z) === G.view) for (const o of props) if (!o.awake && !o.big && !o.held && Math.abs(o.p.y - this.p.y - (fl ? -.3 : .3)) < .5 && Math.hypot(o.p.x - this.p.x, o.p.z - this.p.z) < .42 + o.r * .5) o.push(this.v.x * .7 + rnd(-.4, .4), .8, this.v.z * .7 + rnd(-.4, .4), 2);
     return h; }
   step(dt) { // everyone but the player
-    if (this.gone > 0) return; this.clock += dt * (G.hustle ? 2.4 : 1); if (this.state === 'soup') { this.shape(); return; } this.t += dt; if (this.bubT > 0) this.bubT -= dt; if (this.common(dt)) return;
+    if (this.gone > 0) return; this.clock += dt * (G.hustle ? 2.4 : 1); if (this.on) { if (this.bubT > 0) this.bubT -= dt; this.on(this, dt); this.shape(); return; } if (this.state === 'soup') { this.shape(); return; } this.t += dt; if (this.bubT > 0) this.bubT -= dt; if (this.common(dt)) return;
     if (this.bal > 0) { this.bal -= dt; if (this.bal <= 0) { this.knock(0, 0, 0); return; } }
     if (this.state === 'rag') { if (this.bal > 0 && this.t > .5) { this.state = 'stand'; this.p.y = this.pts[2].y; } else return this.ragdoll(dt); }
     if (this.state === 'up') { const k = clamp(this.t / .55, 0, 1), e = k * k * (3 - 2 * k); this.pose(POSE.stand(this.clock), this.pts); this.pts.forEach((q, i) => q.lerpVectors(this.from[i], q, e)); if (k >= 1) { this.state = 'stand'; this.wait = rnd(.5, 2); } return; }
     let wx = 0, wz = 0; const moon = region(this.p.z) === 'moon';
-    if (this.bal > 0) { wx = Math.sin(this.clock * .4 + (this.home?.x || 0)) * .6; wz = Math.cos(this.clock * .31) * .6; }
+    if (this.agree) { this.route = null; wx = G.lead.x; wz = G.lead.z; if (G.lead.jump && this.ground) { this.v.y = 6.2; this.p.y += .03; this.ground = false; } }
+    else if (this.bal > 0) { wx = Math.sin(this.clock * .4 + (this.home?.x || 0)) * .6; wz = Math.cos(this.clock * .31) * .6; }
     else if (this.route) { const q = this.route[0]; if (!q) { this.route = null; this.arrive(); } else { const dx = q[0] - this.p.x, dz = q[1] - this.p.z, m = Math.hypot(dx, dz); if (m < .22) this.route.shift(); else { wx = dx / m; wz = dz / m; } this.stuck = Math.hypot(this.v.x, this.v.z) < .25 ? (this.stuck || 0) + dt : 0; if (this.stuck > 1.2) { this.stuck = 0; this.route = null; this.wait = .5; this.busy = null; } } }
     else if (this.ground && !this.fixed && !this.gate) { this.wait -= dt; if (this.wait <= 0) this.think(moon); }
-    this.move(dt, wx, wz, (this.busy ? 2.9 : moon ? 1 : 2.1) * (this.pace || (G.hustle ? 2.2 : 1))); if (this.fixed) { this.p.copy(this.spot); this.v.set(0, 0, 0); this.ground = true; }
+    this.move(dt, wx, wz, (this.agree ? 4.5 : this.busy ? 2.9 : moon ? 1 : 2.1) * (this.pace || (G.hustle ? 2.2 : 1))); if (this.fixed) { this.p.copy(this.spot); this.v.set(0, 0, 0); this.ground = true; }
     if (this.fell > 9) this.knock(0, 2, 0); else this.shape(); }
   think(moon) { this.trip = null; if (this.stay) { this.wait = 9; this.doing = 'type'; return; } this.wait = rnd(5, 14); this.state = 'stand'; this.doing = Math.random() < .4 ? 'drink' : 'talk'; if (moon) { const a = rnd(0, 6.3), r = rnd(0, 8); this.route = [[MOON.x + Math.cos(a) * r, MOON.z + Math.sin(a) * r]]; return; }
-    const F = floorOf(this.p.z); if (!F || this.p.y < -.3) return; if (!this.copy && this.who !== 'gary' && Math.random() < .1) { ev.commute?.(this); return; } const all = spots.filter(q => !q.work && floorOf(q.z) === F), hm = this.home?.x && floorOf(this.home.z) === F; const s = hm && Math.random() < .5 ? this.home : all[Math.random() * all.length | 0]; if (!s) return; this.goal = s; this.go(s.x, s.z); }
+    const F = floorOf(this.p.z); if (F?.wing && this.p.y < -100) { this.route = [[rnd(8, 32), rnd(633, 652)]]; return; } if (F?.wing && this.p.y > .35 && !this.ledge) { this.climb(); return; } if (!F || this.p.y < -.3) return; if (!this.copy && !this.local && this.who !== 'gary' && Math.random() < .1) { ev.commute?.(this); return; } const all = spots.filter(q => !q.work && floorOf(q.z) === F), hm = this.home?.x && floorOf(this.home.z) === F; const s = hm && Math.random() < .5 ? this.home : all[Math.random() * all.length | 0]; if (!s) return; this.goal = s; this.go(s.x, s.z); }
+  climb() { const z = this.p.z < 629 ? 629.5 : this.p.z < 642 ? 630.5 : this.p.z < 656 ? 654.5 : 657; this.route = [[this.p.x, z]]; this.wait = rnd(1, 3); } // off a fallen shelf, by the side
   go(x, z) { this.route = path(this.p.x, this.p.z, x, z); if (!this.route) this.wait = 3; return !!this.route; }
   arrive() { this.v.set(0, 0, 0); if (this.trip) { const F = this.trip; this.trip = null; if (!this.busy) { ev.trip?.(this, F); return; } } if (this.busy) { const d = this.busy; this.busy = null; this.state = 'press'; this.wait = 1.6; this.f = (d.x - this.p.x) * R.x + (d.z - this.p.z) * R.z < 0 ? -1 : 1; if (Math.hypot(d.x - this.p.x, d.z - this.p.z) < 2) ev.press?.(d, this); return; } if (this.goal?.work) { this.doing = 'type'; this.wait = rnd(14, 30); this.f = -1; } }
 }
@@ -105,7 +108,7 @@ const ballGeo = merge([['#c8362c', -.22, 0], ['#e3c21f', .22, .12], ['#2f86a8', 
 export function drawPeople() {
   for (const n in parts) parts[n].n = 0; const o = a => a.clone();
   for (const q of people) {
-    tone = q.copy ? COPY : INKC; const P = q.pts, s = q.s, hide = q.gone > 0 || region(q.p.z) !== G.view; if (hide) { q.gear.forEach(g => g[1].visible = g[1].children[0].visible = false); if (q.balls) q.balls.visible = false; continue; }
+    tone = q.copy ? COPY : INKC; const P = q.pts, s = q.s, hide = q.gone > 0 || region(q.p.z) !== G.view || !seen(q.p, 3.4); if (hide) { q.gear.forEach(g => g[1].visible = g[1].children[0].visible = false); if (q.balls) q.balls.visible = false; continue; }
     const up = o(P[1]).sub(P[2]); if (up.lengthSq() < 1e-6) up.set(0, 1, 0); up.normalize(); side.crossVectors(up, K).normalize(); const S = o(side), hu = o(P[0]).sub(P[1]); if (hu.lengthSq() < 1e-6) hu.copy(up);
     add('head', frame(P[0], hu, s)); add('torso', frame(P[2], up, s)); const inv = q.f;
     for (const [e, h, d] of [[3, 4, -1], [5, 6, 1]]) { const sh = o(P[1]).addScaledVector(S, d * inv * .2 * s).addScaledVector(up, -.1 * s).addScaledVector(K, .02), k = o(sh).sub(P[e]), k2 = o(P[e]).sub(P[h]); add('joint', frame(P[e], up, s)); add('joint', frame(P[h], up, s * .82)); m4.copy(frame(sh, k.lengthSq() ? k : up, s)); add('arm', m4); add('fore', frame(P[e], k2.lengthSq() ? k2 : up, s)); }

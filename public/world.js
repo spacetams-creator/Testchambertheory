@@ -1,16 +1,20 @@
 // The building: floor, walls, furniture, and the physics of loose things.
 import * as T from './three.module.min.js';
-export const G = { t: 0, temp: 21, frozen: 0, wind: 0, grav: 1, flip: false, falling: false, lamps: {}, cabs: {}, hustle: 0, shake: 0, hole: true, ride: 0, tint: 0 };
+export const G = { t: 0, temp: 21, frozen: 0, wind: 0, grav: 1, flip: false, falling: false, lamps: {}, cabs: {}, hustle: 0, fan: 0, lean: 0, lead: { x: 0, z: 0, jump: false }, shake: 0, hole: true, ride: 0, tint: 0 };
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, rnd = (a, b) => a + Math.random() * (b - a);
 export const SX = 46, SZ = 32, HOLE = { x: 23, z: 16.5, r: 1.35, top: 5.3, len: 7 }, MOON = { x: 37.5, z: -60, r: 12 }, HATCH = { x: 37.5, y: 1.7, z: .3 }, LIFT = { x: 25, z: 1.9, w: 1.7, dz: -110 };
 export const CEIL = 4.3, ROOFS = [[12, 38, 180, 204], [43.5, 55, 184, 196], [-5.5, 6.5, 186, 200], [17, 32, 209.5, 219.5]];
 // Each floor sits in its own place along z, with the hole and the elevator in the same spot on all of them. Falling goes down this list, then back to the top.
 export const FLOORS = [{ id: 'roof', name: 'ROOF', sub: 'Weather Department', z: 180, x0: 12, x1: 38, d: 24 }, { id: 'mgmt', name: 'FLOOR 3', sub: 'Management', z: 320, x0: 10, x1: 40, d: 24 }, { id: 'office', name: 'FLOOR 2', sub: 'Open office', z: 0, x0: 0, x1: SX, d: SZ }, { id: 'cafe', name: 'FLOOR 1', sub: 'Cafeteria', z: 60, x0: 10, x1: 40, d: 24 }, { id: 'base', name: 'BASEMENT', sub: 'Lost and Found', z: 120, x0: 8, x1: 38, d: 24 }];
 export const SEVEN = { id: 'seven', name: 'FLOOR -7', sub: 'Does not exist', z: 440, x0: 10, x1: 40, d: 24, hidden: 1, nohole: 1 };
-const ids = {}; for (const f of [...FLOORS, SEVEN]) ids[f.id] = f; export const byId = id => ids[id];
-export const floorOf = z => z < -35 ? null : byId(z > 420 ? 'seven' : z > 300 ? 'mgmt' : z > 170 ? 'roof' : z > 110 ? 'base' : z > 50 ? 'cafe' : 'office'), below = F => FLOORS[(FLOORS.indexOf(F) + 1) % FLOORS.length];
+// The Testing Wing: one connected space, far bigger than a floor. DROP is the shaft in it; everything there has a negative height.
+export const WING = { id: 'wing', name: 'TESTING WING', sub: 'Untested', z: 600, x0: 0, x1: 128, d: 84, nohole: 1, wing: 1, cell: 1 };
+export const DROP = { x0: 6, x1: 34, z0: 630, z1: 654, deep: 160, step: 8 }, VOID = -999, inDrop = (x, z, m = 0) => x > DROP.x0 + m && x < DROP.x1 - m && z > DROP.z0 + m && z < DROP.z1 - m;
+export const STOPS = [...FLOORS, SEVEN, WING]; // everywhere the elevator goes
+const ids = {}; for (const f of STOPS) ids[f.id] = f; export const byId = id => ids[id];
+export const floorOf = z => z < -35 ? null : byId(z > 560 ? 'wing' : z > 420 ? 'seven' : z > 300 ? 'mgmt' : z > 170 ? 'roof' : z > 110 ? 'base' : z > 50 ? 'cafe' : 'office'), below = F => FLOORS[(FLOORS.indexOf(F) + 1) % FLOORS.length];
 export const region = z => z < -90 ? 'shaft' : z < -35 ? 'moon' : floorOf(z).id;
-export const upside = z => { if (!G.flip) return false; const F = floorOf(z); return !!F && F.id !== 'roof'; };
+export const upside = z => { if (!G.flip) return false; const F = floorOf(z); return !!F && F.id !== 'roof' && !F.wing; };
 export const CHUTE = { x: 30.5, z: 129 };
 export const scene = new T.Scene(); scene.background = new T.Color('#314645');
 export const COL = { tile: '#b3b8bd', wall: '#8f8b86', wall2: '#75767a', recess: '#34373a', blue: '#2f86a8', ink: '#0a0d12', yel: '#e3c21f', red: '#c8362c', beige: '#a99c8c', navy: '#1b2d31', cyan: '#32afd9', metal: '#8b9299', dark: '#4a5157', pipe: '#c7c8cc', door: '#6a757b', top: '#b9bcb6', desk: '#33607f', chair: '#5d3555', cafe: '#28463c', white: '#e4e5e4', green: '#3b5f43', pot: '#6b4a3b', carton: '#b59a5a' };
@@ -18,7 +22,13 @@ export const COL = { tile: '#b3b8bd', wall: '#8f8b86', wall2: '#75767a', recess:
 const PHI = 56 * Math.PI / 180, PIT = 28 * Math.PI / 180, DEPTH = 160;
 export const VIEW = { right: new T.Vector3(Math.cos(PHI), 0, -Math.sin(PHI)), back: new T.Vector3(Math.sin(PHI) * Math.cos(PIT), Math.sin(PIT), Math.cos(PHI) * Math.cos(PIT)), ground: new T.Vector3(-Math.sin(PHI), 0, -Math.cos(PHI)) };
 // Moves a material away from the camera in depth only. White copies pushed behind their object leave an outline round the whole thing, with no inner lines.
-export function push(m, metres, grow = 0) { m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + (grow ? 'attribute vec3 puff;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (grow ? `transformed += puff * ${grow.toFixed(4)};` : '')).replace('#include <project_vertex>', `#include <project_vertex>\ngl_Position.z += ${(metres * 2 / DEPTH).toFixed(6)};`); }; m.customProgramCacheKey = () => 'p' + metres + '_' + grow; return m; }
+// cut: 'tall' things open up in a circle when they stand between the camera and you, 'deep' ones when you are down the Drop.
+export const CUT = { p: { value: new T.Vector3() }, tall: { value: 0 }, tallY: { value: 0 }, deep: { value: 0 }, deepY: { value: 0 } };
+export function push(m, metres, grow = 0, cut = '') {
+  m.onBeforeCompile = s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + (grow ? 'attribute vec3 puff;' : '') + (cut ? 'varying vec3 vCut; varying float vCutY;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (grow ? `transformed += puff * ${grow.toFixed(4)};` : '')).replace('#include <project_vertex>', `#include <project_vertex>\n${cut ? 'vCut = mvPosition.xyz; vCutY = (modelMatrix * vec4(transformed, 1.)).y;' : ''}gl_Position.z += ${(metres * 2 / DEPTH).toFixed(6)};`);
+    if (cut) { Object.assign(s.uniforms, { cutP: CUT.p, cutR: CUT[cut], cutY: CUT[cut + 'Y'] }); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; varying float vCutY; uniform vec3 cutP; uniform float cutR; uniform float cutY;').replace('void main() {', 'void main() {\nfloat cutD = cutR - distance(vCut.xy, cutP.xy); bool cutOn = cutR > .05 && vCutY > cutY && vCut.z > cutP.z + 1.; if (cutOn && cutD > 0.) discard;').replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif (cutOn && cutD > -.06) gl_FragColor = vec4(.8, .84, .85, 1.);'); }
+  }; m.customProgramCacheKey = () => 'p' + metres + '_' + grow + cut; return m; }
 
 /* ---------- geometry ---------- */
 const tmp = new T.Matrix4();
@@ -31,7 +41,8 @@ export function merge(parts) { // [geometry, colour, x, y, z, rotation?] with ve
 }
 export const B = (w, h, d) => new T.BoxGeometry(w, h, d), Y = (r, h, n = 14, r2 = r) => new T.CylinderGeometry(r2, r, h, n), O = (r, a = 14, b = 10) => new T.SphereGeometry(r, a, b);
 export const vmat = new T.MeshLambertMaterial({ vertexColors: true }), BACK = 1.3; const smat = push(new T.MeshLambertMaterial({ vertexColors: true }), BACK), lines = {};
-export const outline = d => lines[d] ||= push(new T.MeshBasicMaterial({ color: '#dfe4e6' }), d, .021);
+export const outline = (d, cut = '') => lines[d + cut] ||= push(new T.MeshBasicMaterial({ color: '#dfe4e6' }), d, .021, cut);
+export const paint = (back, cut = '') => lines['m' + back + cut] ||= push(new T.MeshLambertMaterial({ vertexColors: true }), back, 0, cut); // like vmat, with a cutaway
 export const mesh = (parts, x = 0, y = 0, z = 0, shadow = true, line = .9) => { const g = merge(parts), m = new T.Mesh(g, line ? vmat : smat); if (line) m.add(new T.Mesh(g, outline(line))); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; scene.add(m); return m; };
 export function sign(txt, w, h, o = {}) { // painted text
   const c = document.createElement('canvas'), k = o.res || 90; c.width = w * k; c.height = h * k; const x = c.getContext('2d'); if (o.bg) { x.fillStyle = o.bg; x.fillRect(0, 0, c.width, c.height); } if (o.edge) { x.fillStyle = o.edge; x.fillRect(0, 0, c.width * .025, c.height); }
@@ -42,22 +53,38 @@ const floorSign = (txt, x, z, w, h, col = '#5d6a74') => { const m = sign(txt, w,
 
 /* ---------- solid things ---------- */
 export const boxes = []; // {x0,x1,y0,y1,z0,z1}
-export const solid = (x, z, w, d, h, y = 0) => { const b = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0: y, y1: y + h }; boxes.push(b); return b; };
+// The wing has hundreds of them, so its boxes are filed in 4 m cells, and each lookup reads only one cell.
+const CELL = 4, REACH = 1.5, cells = new Map(), NONE = []; export const wingBoxes = new Set();
+const cellId = (x, z) => Math.floor(x / CELL) * 512 + Math.floor(z / CELL), eachCell = (b, f) => { for (let i = Math.floor((b.x0 - REACH) / CELL); i <= Math.floor((b.x1 + REACH) / CELL); i++) for (let j = Math.floor((b.z0 - REACH) / CELL); j <= Math.floor((b.z1 + REACH) / CELL); j++) f(i * 512 + j); };
+export const around = (x, z) => z > 560 ? cells.get(cellId(x, z)) || NONE : boxes;
+export function addBox(b) { if (b.z0 > 560) { wingBoxes.add(b); eachCell(b, k => { const l = cells.get(k); l ? l.push(b) : cells.set(k, [b]); }); } else boxes.push(b); return b; }
+export function dropBox(b) { if (wingBoxes.delete(b)) eachCell(b, k => { const l = cells.get(k), i = l ? l.indexOf(b) : -1; if (i >= 0) l.splice(i, 1); }); else { const i = boxes.indexOf(b); if (i >= 0) boxes.splice(i, 1); } }
+export const solid = (x, z, w, d, h, y = 0) => addBox({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0: y, y1: y + h });
 export function groundAt(x, z, y) {
-  const R = region(z); if (R === 'moon') { if (Math.hypot(x - MOON.x, z - MOON.z) > MOON.r) return -100; } else if (R !== 'shaft') { if (G.hole && R !== 'seven' && Math.hypot(x - HOLE.x, z - floorOf(z).z - HOLE.z) < HOLE.r) return -100; if (G.ph && !G.ph.wall && G.ph.F.id === R && y < 2.5 && Math.hypot(x - G.ph.x, z - G.ph.z) < G.ph.r) return -100; if (R === 'roof' && !ROOFS.some(q => x > q[0] && x < q[1] && z > q[2] && z < q[3])) return -100; if (R === 'roof' && y < -.7) return -100; }
-  let g = 0; for (const b of boxes) if (b.y1 > g && y >= b.y1 - .3 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) g = b.y1; return g;
+  const R = region(z); if (R === 'moon') { if (Math.hypot(x - MOON.x, z - MOON.z) > MOON.r) return VOID; } else if (R !== 'shaft') { if (G.hole && !floorOf(z).nohole && Math.hypot(x - HOLE.x, z - floorOf(z).z - HOLE.z) < HOLE.r) return VOID; if (G.ph && !G.ph.wall && G.ph.F.id === R && y < 2.5 && Math.hypot(x - G.ph.x, z - G.ph.z) < G.ph.r) return VOID; if (R === 'roof' && !ROOFS.some(q => x > q[0] && x < q[1] && z > q[2] && z < q[3])) return VOID; if (R === 'roof' && y < -.7) return VOID; }
+  let g = R === 'wing' && inDrop(x, z) ? -DROP.deep : 0; for (const b of around(x, z)) if (b.y1 > g && y >= b.y1 - .3 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) g = b.y1; return g;
 }
 export function pushOut(p, r, h) { // p is the bottom. Returns true if it touched a wall
-  let hit = false; for (const b of boxes) { if (p.y > b.y1 - .28 || p.y + h < b.y0 || p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r) continue;
+  let hit = false; for (const b of around(p.x, p.z)) { if (p.y > b.y1 - .28 || p.y + h < b.y0 || p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r) continue;
     const cx = clamp(p.x, b.x0, b.x1), cz = clamp(p.z, b.z0, b.z1), dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
     if (d > 0) { if (d < r) { p.x = cx + dx / d * r; p.z = cz + dz / d * r; hit = true; } } else { const l = p.x - b.x0, q = b.x1 - p.x, u = p.z - b.z0, v = b.z1 - p.z, m = Math.min(l, q, u, v); if (m === l) p.x = b.x0 - r; else if (m === q) p.x = b.x1 + r; else if (m === u) p.z = b.z0 - r; else p.z = b.z1 + r; hit = true; } }
   const R = region(p.z); const F = floorOf(p.z); if (F && R !== 'roof') { const x = clamp(p.x, F.x0 + r, F.x1 - r), z = clamp(p.z, F.z + r, F.z + F.d - r); if (x !== p.x || z !== p.z) hit = true; p.x = x; p.z = z; }
+  if (R === 'wing' && p.y < -.3) { const x = clamp(p.x, DROP.x0 + r, DROP.x1 - r), z = clamp(p.z, DROP.z0 + r, DROP.z1 - r); if (x !== p.x || z !== p.z) hit = true; p.x = x; p.z = z; } // inside the Drop
   if (R === 'shaft') { p.x = clamp(p.x, LIFT.x - LIFT.w + r, LIFT.x + LIFT.w - r); p.z = clamp(p.z, LIFT.z + LIFT.dz - 1.5 + r, LIFT.z + LIFT.dz + 1.5 - r); }
   return hit;
 }
 export function force(p, v, dt, light = 1) { // gravity, and air leaving for the Moon
-  const R = region(p.z); if (R === 'shaft' && G.falling) { v.y *= .999; } else v.y -= (R === 'moon' ? 1.62 * 1.6 : R === 'shaft' ? 16 : upside(p.z) ? -14 : 16 * G.grav) * dt;
+  const R = region(p.z); if (R === 'wing') { wingForce(p, v, dt, light); return; } if (R === 'shaft' && G.falling) { v.y *= .999; } else v.y -= (R === 'moon' ? 1.62 * 1.6 : R === 'shaft' ? 16 : upside(p.z) ? -14 : 16 * G.grav) * dt;
   if (G.wind > 0 && R === 'office') { const dx = HATCH.x - p.x, dy = HATCH.y - p.y, dz = HATCH.z - p.z, d = Math.hypot(dx, dy, dz) || 1, a = G.wind * light * 420 / (d * d + 9); if (a > 3) { v.x += dx / d * a * dt; v.z += dz / d * a * dt; v.y += (dy / d * a + Math.min(15, a * .5)) * dt; } }
+}
+const MIDX = (DROP.x0 + DROP.x1) / 2, MIDZ = (DROP.z0 + DROP.z1) / 2;
+function wingForce(p, v, dt, light) { // the fan turns the Drop around, and the building can lean towards it
+  const over = inDrop(p.x, p.z);
+  if (G.fan > 0 && over && p.y < 9) { // light things rise faster. Above the edge the wind spreads and drops you beside the hole
+    const k = p.y < 0 ? 1 : 1 - p.y / 9, want = (11.5 + Math.min(light, 1.6) * 5) * k * k - (p.y > 5 ? 2 : 0); v.y += clamp((want - v.y) * 4, -16, 34) * G.fan * dt; if (p.y > 1) { const x = p.x - MIDX, z = p.z - MIDZ, m = Math.hypot(x, z) || 1; v.x += x / m * 11 * dt; v.z += z / m * 11 * dt; }
+  } else v.y -= 16 * G.grav * dt;
+  if (over && v.y < -24) v.y = -24;
+  if (G.lean > 0 && p.y > -1) { const x = MIDX - p.x, z = MIDZ - p.z, m = Math.hypot(x, z) || 1, a = 5.6 * G.lean * Math.min(1, m / 6); v.x += x / m * a * dt; v.z += z / m * a * dt; }
 }
 export const throughHatch = p => G.wind > 0 && region(p.z) === 'office' && Math.hypot(p.x - HATCH.x, p.y + .4 - HATCH.y) < 1.7 && p.z < 1.1;
 
@@ -95,17 +122,17 @@ export class Prop {
   constructor(type, x, y, z, yaw = 0) { const t = TYPES[type]; this.type = type; this.t = t; this.e = t.e.map(q => q / 2); this.light = t.light; this.big = t.big; this.p = new T.Vector3(x, y + this.e[1], z); this.v = new T.Vector3(); this.w = new T.Vector3(); this.q = new T.Quaternion().setFromAxisAngle(UP, yaw); this.home = [x, y, z, yaw]; this.awake = false; this.held = null; this.dirty = true; this.r = Math.max(.08, (this.e[0] + this.e[2]) / 2.2); props.push(this); if (this.big) this.solidify(); }
   ext() { const m = M4.makeRotationFromQuaternion(this.q).elements, e = this.e; return [0, 1, 2].map(i => Math.abs(m[i]) * e[0] + Math.abs(m[4 + i]) * e[1] + Math.abs(m[8 + i]) * e[2]); }
   solidify() { const [a, b, c] = this.ext(); this.box = solid(this.p.x, this.p.z, a * 2, c * 2, b * 2, this.p.y - b); }
-  wake() { if (this.awake) return; this.awake = true; this.still = 0; if (this.box) { const b = this.box; boxes.splice(boxes.indexOf(b), 1); this.box = null; for (const o of props) if (!o.awake && o !== this && o.p.y > b.y1 - .05 && o.p.y < b.y1 + 1.2 && o.p.x > b.x0 && o.p.x < b.x1 && o.p.z > b.z0 && o.p.z < b.z1) o.wake(); } }
+  wake() { if (this.awake) return; this.awake = true; this.still = 0; if (this.box) { const b = this.box; dropBox(b); this.box = null; for (const o of props) if (!o.awake && o !== this && o.p.y > b.y1 - .05 && o.p.y < b.y1 + 1.2 && o.p.x > b.x0 && o.p.x < b.x1 && o.p.z > b.z0 && o.p.z < b.z1) o.wake(); } }
   push(x, y, z, spin = 4) { this.wake(); this.v.x += x; this.v.y += y; this.v.z += z; this.w.set(rnd(-spin, spin), rnd(-spin, spin), rnd(-spin, spin)); }
   step(dt) {
     if (!this.awake || this.held) return; this.dirty = true; const n = Math.min(4, Math.ceil(this.v.length() * dt / .25) || 1), d = dt / n, p = this.p, v = this.v; let on = false;
     for (let i = 0; i < n; i++) {
       force(p, v, d, this.light); p.addScaledVector(v, d); const R = region(p.z), ey = this.ext()[1];
       v3.set(p.x, p.y - ey, p.z); if (pushOut(v3, Math.min(this.r, .6), ey * 2)) { const dx = v3.x - p.x, dz = v3.z - p.z, m = Math.hypot(dx, dz); if (m > 1e-5) { const k = (v.x * dx + v.z * dz) / m / m; if (k < 0) { v.x -= dx * k * 1.35; v.z -= dz * k * 1.35; } } p.x = v3.x; p.z = v3.z; }
-      const g = groundAt(p.x, p.z, p.y - ey + .1); if (p.y - ey < g && g > -50) { p.y = g + ey; if (v.y < 0) { if (v.y < -4) onBump?.(this, -v.y); v.y *= v.y < -1.5 ? -.28 : 0; } on = true; const f = Math.exp(-d * 5); v.x *= f; v.z *= f; this.w.multiplyScalar(Math.exp(-d * 6)); }
+      const g = groundAt(p.x, p.z, p.y - ey + .1); if (p.y - ey < g && g > VOID) { p.y = g + ey; if (v.y < 0) { if (v.y < -4) onBump?.(this, -v.y); v.y *= v.y < -1.5 ? -.28 : 0; } on = true; const f = Math.exp(-d * 5); v.x *= f; v.z *= f; this.w.multiplyScalar(Math.exp(-d * 6)); }
       if (upside(p.z) && p.y + ey > CEIL) { p.y = CEIL - ey; if (v.y > 0) v.y *= v.y > 1.5 ? -.25 : 0; on = true; const f = Math.exp(-d * 5); v.x *= f; v.z *= f; this.w.multiplyScalar(Math.exp(-d * 6)); }
       if (G.ph && !G.ph.wall && p.y < -.7 && floorOf(p.z) === G.ph.F && Math.hypot(p.x - G.ph.x, p.z - G.ph.z) < 1.4) { const N = below(G.ph.F); p.set(clamp(p.x, N.x0 + 2, N.x1 - 2), 4.2, p.z - G.ph.F.z + N.z); G.ph.used = this; }
-      if (p.y < -2 && floorOf(p.z)) { const F = floorOf(p.z), hole = Math.hypot(p.x - HOLE.x, p.z - F.z - HOLE.z) < 2.6; if (!hole && p.y > -9) { /* still falling off the roof */ } else { const N = below(F); if (!hole || N.id === 'base') { p.set(CHUTE.x + rnd(-1.2, 1.2), 3.6, CHUTE.z + rnd(-1.2, 1.2)); v.set(rnd(-1, 1), -2, rnd(-1, 1)); this.looped = false; onLost?.(this); } else { p.y += HOLE.len; p.x = lerp(p.x, HOLE.x, .5); p.z = lerp(p.z - F.z, HOLE.z, .5) + N.z; v.x *= .3; v.z *= .3; v.y = Math.max(v.y, -13); if (!this.looped) { this.looped = true; onLoop?.(this); } } } }
+      if (p.y < -2 && R !== 'wing' && floorOf(p.z)) { const F = floorOf(p.z), hole = Math.hypot(p.x - HOLE.x, p.z - F.z - HOLE.z) < 2.6; if (!hole && p.y > -9) { /* still falling off the roof */ } else { const N = below(F); if (!hole || N.id === 'base') { p.set(CHUTE.x + rnd(-1.2, 1.2), 3.6, CHUTE.z + rnd(-1.2, 1.2)); v.set(rnd(-1, 1), -2, rnd(-1, 1)); this.looped = false; onLost?.(this); } else { p.y += HOLE.len; p.x = lerp(p.x, HOLE.x, .5); p.z = lerp(p.z - F.z, HOLE.z, .5) + N.z; v.x *= .3; v.z *= .3; v.y = Math.max(v.y, -13); if (!this.looped) { this.looped = true; onLoop?.(this); } } } }
       if (R === 'moon' && p.y < -9) { p.set(MOON.x + rnd(-5, 5), 6, MOON.z + rnd(-5, 5)); v.set(0, 0, 0); }
     }
     const wl = this.w.length(); if (wl > .01) this.q.premultiply(Q1.setFromAxisAngle(v3.copy(this.w).divideScalar(wl), wl * dt));
@@ -115,7 +142,10 @@ export class Prop {
 export let onBump = null, onLoop = null, onLost = null; export const hooks = (a, b, c) => { onBump = a; onLoop = b; onLost = c; };
 const SPARE = 30; export function copyProp(o) { const im = inst[o.type]; let c; const mine = im.list.filter(q => q.copy && !q.held); if (im.list.length >= im.room) { c = mine[0]; if (!c) return null; mine.push(c); im.list.push(im.list.splice(im.list.indexOf(c), 1)[0]); im.list.forEach(q => q.dirty = true); c.wake(); c.p.copy(o.p); } else { c = new Prop(o.type, o.p.x, 0, o.p.z); c.copy = true; c.p.copy(o.p); im.list.push(c); c.wake(); } c.home = [...o.home]; c.dirty = true; return c; }
 export function uncopy() { for (const n in inst) { const l = inst[n].list; for (let i = l.length; i--;) if (l[i].copy && !l[i].held) { props.splice(props.indexOf(l[i]), 1); l.splice(i, 1); } } }
-export function drawProps() { for (const n in inst) { const im = inst[n]; let ch = false, k = 0; for (const o of im.list) { if (region(o.p.z) !== G.view) { o.slot = -1; continue; } if (o.dirty || o.slot !== k) { im.setMatrixAt(k, M4.compose(o.p, o.q, V1)); o.dirty = o.awake || !!o.held; o.slot = k; ch = true; } k++; } im.count = im.ol.count = k; im.visible = im.ol.visible = k > 0; if (ch) im.instanceMatrix.needsUpdate = true; } } // only the floor you are on is drawn
+// What the camera can see. Things outside it are skipped, and so is everything far above you when you are down the Drop.
+export const EYE = { p: new T.Vector3(), w: 99, h: 99, deep: false }; const CUP = new T.Vector3().crossVectors(VIEW.back, VIEW.right);
+export const seen = (p, m) => { const x = p.x - EYE.p.x, y = p.y - EYE.p.y, z = p.z - EYE.p.z; return Math.abs(x * VIEW.right.x + z * VIEW.right.z) < EYE.w + m && Math.abs(x * CUP.x + y * CUP.y + z * CUP.z) < EYE.h + m && !(EYE.deep && y > 11); };
+export function drawProps() { for (const n in inst) { const im = inst[n]; let ch = false, k = 0; for (const o of im.list) { if (region(o.p.z) !== G.view || !seen(o.p, 2.6)) { o.slot = -1; continue; } if (o.dirty || o.slot !== k) { im.setMatrixAt(k, M4.compose(o.p, o.q, V1)); o.dirty = o.awake || !!o.held; o.slot = k; ch = true; } k++; } im.count = im.ol.count = k; im.visible = im.ol.visible = k > 0; if (ch) im.instanceMatrix.needsUpdate = true; } } // only the floor you are on is drawn
 
 /* ---------- the office ---------- */
 export const spots = [], devices = []; export const rings = [], lids = []; export let eye, moonDisc, hutParts, rungs, domMesh = [];
@@ -158,7 +188,7 @@ export function build(more) {
   }
   // elevator, and a second cabin in the shaft
   const cab = (z, inShaft) => { const h = inShaft ? 2.7 : 2.7, q = [[B(3.4, .08, 3), '#aeb7be', 0, .0, 0], [B(3.5, h, .1), '#c4ccd2', 0, h / 2, -1.5], [B(.1, h, 3), '#aeb7be', -1.7, h / 2, 0], [B(.1, .9, 3), '#aeb7be', 1.7, .45, 0], [B(3.3, .1, .05), COL.dark, 0, 1, -1.43], [B(.5, .7, .06), COL.dark, .9, 1.5, -1.42]]; if (inShaft) q.push([B(3.5, .5, .1), '#aeb7be', 0, .25, 1.5]); const cm = mesh(q, LIFT.x, 0, z); if (!inShaft) G.cabs[region(z)] = cm; solid(LIFT.x, z - 1.5, 3.5, .1, 3); solid(LIFT.x - 1.7, z, .1, 3, 3); solid(LIFT.x + 1.7, z, .1, 3, 3); };
-  for (const F of [...FLOORS, SEVEN]) cab(LIFT.z + F.z, false); cab(LIFT.z + LIFT.dz, true); rungs = []; for (let i = 0; i < 9; i++) rungs.push(mesh([[B(.3, .3, 6), COL.metal, -2.6, 0, 0], [B(6, .3, .3), COL.metal, 0, 0, -2.6], [B(.2, .2, 1.2), COL.yel, -2.4, 0, 0]], LIFT.x, i * 3 - 13, LIFT.z + LIFT.dz, false));
+  for (const F of STOPS) cab(LIFT.z + F.z, false); cab(LIFT.z + LIFT.dz, true); rungs = []; for (let i = 0; i < 9; i++) rungs.push(mesh([[B(.3, .3, 6), COL.metal, -2.6, 0, 0], [B(6, .3, .3), COL.metal, 0, 0, -2.6], [B(.2, .2, 1.2), COL.yel, -2.4, 0, 0]], LIFT.x, i * 3 - 13, LIFT.z + LIFT.dz, false));
   // Moon hatch
   parts.push([new T.TorusGeometry(1.75, .2, 10, 40), COL.dark, HATCH.x, HATCH.y, .05]); moonDisc = new T.Group(); const mc = document.createElement('canvas'); mc.width = mc.height = 256; const m = mc.getContext('2d'); m.fillStyle = '#05070c'; m.fillRect(0, 0, 256, 256); m.fillStyle = '#fff'; for (let i = 0; i < 50; i++) m.fillRect(rnd(0, 256), rnd(0, 150), 2, 2); m.fillStyle = '#2b7fd0'; m.beginPath(); m.arc(180, 62, 22, 0, 7); m.fill(); m.fillStyle = '#e9f4ff'; m.beginPath(); m.arc(174, 56, 8, 0, 7); m.fill(); m.fillStyle = '#b9bcc0'; m.beginPath(); m.ellipse(128, 262, 190, 105, 0, 0, 7); m.fill(); m.fillStyle = '#979ba1'; for (const [a, b, r] of [[70, 205, 18], [150, 222, 26], [205, 200, 11], [118, 185, 9]]) { m.beginPath(); m.ellipse(a, b, r, r * .45, 0, 0, 7); m.fill(); }
   const mt = new T.CanvasTexture(mc); mt.colorSpace = T.SRGBColorSpace; moonDisc.add(new T.Mesh(new T.CircleGeometry(1.62, 40), new T.MeshBasicMaterial({ map: mt })), new T.Mesh(new T.RingGeometry(1.55, 1.72, 40), new T.MeshBasicMaterial({ color: '#ff9a3c' }))); moonDisc.children[1].position.z = .02; moonDisc.position.set(HATCH.x, HATCH.y, .1); moonDisc.scale.setScalar(.001); scene.add(moonDisc);
@@ -196,10 +226,12 @@ export function build(more) {
 
 /* ---------- finding the way ---------- */
 export function path(X0, Z0, X1, Z1) {
-  const F = floorOf(Z0); if (!F || floorOf(Z1) !== F) return null; const GX = (F.x1 - F.x0) * 2, GZ = F.d * 2, x0 = X0 - F.x0, x1 = X1 - F.x0, z0 = Z0 - F.z, z1 = Z1 - F.z, hx = HOLE.x - F.x0;
-  const block = new Uint8Array(GX * GZ); for (const q of boxes) { if (q.y0 > 1 || q.y1 < .5 || q.z1 < F.z || q.z0 > F.z + F.d) continue; const b = { x0: q.x0 - F.x0, x1: q.x1 - F.x0, z0: q.z0 - F.z, z1: q.z1 - F.z }; for (let i = Math.max(0, Math.floor((b.x0 - .3) * 2 + .5)); i < Math.min(GX, Math.ceil((b.x1 + .3) * 2 - .5)); i++) for (let j = Math.max(0, Math.floor((b.z0 - .3) * 2 + .5)); j < Math.min(GZ, Math.ceil((b.z1 + .3) * 2 - .5)); j++) block[j * GX + i] = 1; }
+  const F = floorOf(Z0); if (!F || floorOf(Z1) !== F) return null; const n = 1 / (F.cell || .5), GX = (F.x1 - F.x0) * n, GZ = F.d * n, x0 = X0 - F.x0, x1 = X1 - F.x0, z0 = Z0 - F.z, z1 = Z1 - F.z, hx = HOLE.x - F.x0;
+  const block = new Uint8Array(GX * GZ), fill = (a, b, c, d) => { for (let i = Math.max(0, Math.floor(a * n + .5)); i < Math.min(GX, Math.ceil(b * n - .5)); i++) for (let j = Math.max(0, Math.floor(c * n + .5)); j < Math.min(GZ, Math.ceil(d * n - .5)); j++) block[j * GX + i] = 1; };
+  for (const q of F.wing ? wingBoxes : boxes) { if (q.y0 > 1 || q.y1 < .5 || q.z1 < F.z || q.z0 > F.z + F.d) continue; fill(q.x0 - F.x0 - .3, q.x1 - F.x0 + .3, q.z0 - F.z - .3, q.z1 - F.z + .3); }
+  if (F.wing) fill(DROP.x0 - 1.5, DROP.x1 + 1.5, DROP.z0 - F.z - 1.5, DROP.z1 - F.z + 1.5); else
   for (let i = Math.floor((hx - 2) * 2); i < (hx + 2) * 2; i++) for (let j = Math.floor((HOLE.z - 2) * 2); j < (HOLE.z + 2) * 2; j++) if (Math.hypot(i / 2 + .25 - hx, j / 2 + .25 - HOLE.z) < 1.9) block[j * GX + i] = 1;
-  const id = (x, z) => clamp(Math.floor(z * 2), 0, GZ - 1) * GX + clamp(Math.floor(x * 2), 0, GX - 1), a = id(x0, z0), b = id(x1, z1), from = new Int32Array(GX * GZ).fill(-1), q = [b]; from[b] = b; // search from the goal back to the start
-  for (let h = 0; h < q.length; h++) { const n = q[h]; if (n === a) break; const nx = n % GX, nz = (n / GX) | 0; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const i = nx + dx, j = nz + dz; if (i < 0 || j < 0 || i >= GX || j >= GZ) continue; const m = j * GX + i; if (from[m] >= 0 || block[m] && m !== a || dx && dz && (block[nz * GX + i] || block[j * GX + nx])) continue; from[m] = n; q.push(m); } }
-  if (from[a] < 0) return null; const r = []; for (let n = from[a], k = 0; k++ < 400; n = from[n]) { r.push([(n % GX) / 2 + .25 + F.x0, ((n / GX) | 0) / 2 + .25 + F.z]); if (n === b) break; } r.push([X1, Z1]); return r;
+  const id = (x, z) => clamp(Math.floor(z * n), 0, GZ - 1) * GX + clamp(Math.floor(x * n), 0, GX - 1), a = id(x0, z0), b = id(x1, z1), from = new Int32Array(GX * GZ).fill(-1), q = [b]; from[b] = b; // search from the goal back to the start
+  for (let h = 0; h < q.length; h++) { const c = q[h]; if (c === a) break; const nx = c % GX, nz = (c / GX) | 0; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const i = nx + dx, j = nz + dz; if (i < 0 || j < 0 || i >= GX || j >= GZ) continue; const m = j * GX + i; if (from[m] >= 0 || block[m] && m !== a || dx && dz && (block[nz * GX + i] || block[j * GX + nx])) continue; from[m] = c; q.push(m); } }
+  if (from[a] < 0) return null; const r = []; for (let c = from[a], k = 0; k++ < 400; c = from[c]) { r.push([(c % GX + .5) / n + F.x0, (((c / GX) | 0) + .5) / n + F.z]); if (c === b) break; } r.push([X1, Z1]); return r;
 }
