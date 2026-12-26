@@ -39,14 +39,15 @@ button.go{background:var(--yel);color:var(--ink);border-left-color:var(--ink);wi
 #lift button:focus-visible,#orders button:focus-visible{outline:3px solid var(--cyan)}
 #lift span{font-size:14px;color:var(--yel)}
 #lift button:disabled{opacity:.5}
-#cap{position:fixed;left:50%;bottom:max(172px,24vh);transform:translateX(-50%);width:min(620px,88vw);text-align:center;font-weight:bold;font-size:clamp(19px,2.7vh,27px);line-height:1.25;-webkit-text-stroke:.24em var(--ink);paint-order:stroke fill;pointer-events:none;text-wrap:balance}
+#cap{position:fixed;left:50%;bottom:max(194px,24vh);transform:translateX(-50%);width:min(620px,88vw);text-align:center;font-weight:bold;font-size:clamp(19px,2.7vh,27px);line-height:1.25;-webkit-text-stroke:.24em var(--ink);paint-order:stroke fill;pointer-events:none;text-wrap:balance}
 @media(min-aspect-ratio:12/10){#cap{bottom:9vh}}
-@media(min-aspect-ratio:12/10) and (pointer:coarse){#cap{width:min(620px,calc(100vw - 440px))}}
+@media(min-aspect-ratio:12/10) and (pointer:coarse){#cap{width:min(620px,calc(100vw - 330px));left:calc(50vw - 50px)}}
 @media(max-height:460px){#lift{grid-template-columns:1fr 1fr;width:min(560px,92vw)}}
+@media(max-aspect-ratio:12/10){#lift{top:42%;grid-template-columns:1fr 1fr;width:min(420px,92vw)}#lift button{flex-wrap:wrap;gap:0 10px;text-align:left}}
 #cap b{color:var(--yel)}
 #shift{position:fixed;left:12px;bottom:max(14px,2vh);font-size:14px;min-height:44px;padding:8px 12px}
 #rl{display:grid;gap:8px;overflow:auto}#rl div{background:#0f1d21;padding:10px 12px;border-left:3px solid #c8362c;display:flex;justify-content:space-between;gap:12px}#rl .ok{border-left-color:#2aa876}#rl strong{font-style:italic}#rl span{color:var(--yel);text-align:right;flex:none;max-width:52%}#rs{font-style:italic}
-#panel,#review{position:fixed;inset:0;display:grid;place-items:center;padding:14px;background:#0a1418b0}
+#panel,#review{position:fixed;inset:0;display:grid;grid-template-rows:minmax(0,1fr);place-items:center;padding:14px;background:#0a1418b0}
 .card{display:flex;flex-direction:column;gap:12px;background:var(--navy);border-left:5px solid var(--cyan);outline:1px solid #dfe4e6;padding:18px;width:min(720px,100%);max-height:100%}
 h2{font:italic bold 28px/1 Arial,Helvetica,sans-serif;text-transform:uppercase}
 #count{color:var(--yel);font-style:italic}
