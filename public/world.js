@@ -23,11 +23,11 @@ const PHI = 56 * Math.PI / 180, PIT = 28 * Math.PI / 180, DEPTH = 160;
 export const VIEW = { right: new T.Vector3(Math.cos(PHI), 0, -Math.sin(PHI)), back: new T.Vector3(Math.sin(PHI) * Math.cos(PIT), Math.sin(PIT), Math.cos(PHI) * Math.cos(PIT)), ground: new T.Vector3(-Math.sin(PHI), 0, -Math.cos(PHI)) };
 // Moves a material away from the camera in depth only. White copies pushed behind their object leave an outline round the whole thing, with no inner lines.
 // cut: 'tall' things open up in a circle when they stand between the camera and you, 'deep' ones when you are down the Drop.
-export const CUT = { p: { value: new T.Vector3() }, tall: { value: 0 }, tallY: { value: 0 }, deep: { value: 0 }, deepY: { value: 0 } };
+export const CUT = { p: { value: new T.Vector3() }, tall: { value: 0 }, tallY: { value: 0 }, deep: { value: 0 }, deepY: { value: 0 }, near: { value: 1 } };
 export function push(m, metres, grow = 0, cut = '') {
   m.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + (grow ? 'attribute vec3 puff;' : '') + (cut ? 'varying vec3 vCut; varying float vCutY;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (grow ? `transformed += puff * ${grow.toFixed(4)};` : '')).replace('#include <project_vertex>', `#include <project_vertex>\n${cut ? 'vCut = mvPosition.xyz; vCutY = (modelMatrix * vec4(transformed, 1.)).y;' : ''}gl_Position.z += ${(metres * 2 / DEPTH).toFixed(6)};`);
-    if (cut) { Object.assign(s.uniforms, { cutP: CUT.p, cutR: CUT[cut], cutY: CUT[cut + 'Y'] }); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; varying float vCutY; uniform vec3 cutP; uniform float cutR; uniform float cutY;').replace('void main() {', 'void main() {\nfloat cutD = cutR - distance(vCut.xy, cutP.xy); bool cutOn = cutR > .05 && vCutY > cutY && vCut.z > cutP.z + 1.; if (cutOn && cutD > 0.) discard;').replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif (cutOn && cutD > -.06) gl_FragColor = vec4(.8, .84, .85, 1.);'); }
+    if (cut) { Object.assign(s.uniforms, { cutP: CUT.p, cutR: CUT[cut], cutY: CUT[cut + 'Y'], cutN: CUT.near }); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; varying float vCutY; uniform vec3 cutP; uniform float cutR; uniform float cutY; uniform float cutN;').replace('void main() {', 'void main() {\nfloat cutD = cutR - distance(vCut.xy, cutP.xy); bool cutOn = cutR > .05 && vCutY > cutY && (vCut.z > cutP.z + cutN' + (cut === 'tall' ? ' || (vCut.z - cutP.z) * .883 - (vCut.y - cutP.y) * .469 > 0.' : '') + '); if (cutOn && cutD > 0.) discard;').replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif (cutOn && cutD > -.06) gl_FragColor = vec4(.8, .84, .85, 1.);'); }
   }; m.customProgramCacheKey = () => 'p' + metres + '_' + grow + cut; return m; }
 
 /* ---------- geometry ---------- */
@@ -69,7 +69,7 @@ export function pushOut(p, r, h) { // p is the bottom. Returns true if it touche
     const cx = clamp(p.x, b.x0, b.x1), cz = clamp(p.z, b.z0, b.z1), dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
     if (d > 0) { if (d < r) { p.x = cx + dx / d * r; p.z = cz + dz / d * r; hit = true; } } else { const l = p.x - b.x0, q = b.x1 - p.x, u = p.z - b.z0, v = b.z1 - p.z, m = Math.min(l, q, u, v); if (m === l) p.x = b.x0 - r; else if (m === q) p.x = b.x1 + r; else if (m === u) p.z = b.z0 - r; else p.z = b.z1 + r; hit = true; } }
   const R = region(p.z); const F = floorOf(p.z); if (F && R !== 'roof') { const x = clamp(p.x, F.x0 + r, F.x1 - r), z = clamp(p.z, F.z + r, F.z + F.d - r); if (x !== p.x || z !== p.z) hit = true; p.x = x; p.z = z; }
-  if (R === 'wing' && p.y < -.3) { const x = clamp(p.x, DROP.x0 + r, DROP.x1 - r), z = clamp(p.z, DROP.z0 + r, DROP.z1 - r); if (x !== p.x || z !== p.z) hit = true; p.x = x; p.z = z; } // inside the Drop
+  if (R === 'wing' && p.y < -.3 && inDrop(p.x, p.z, -1.5)) { const x = clamp(p.x, DROP.x0 + r, DROP.x1 - r), z = clamp(p.z, DROP.z0 + r, DROP.z1 - r); if (x !== p.x || z !== p.z) hit = true; p.x = x; p.z = z; } // inside the Drop
   if (R === 'shaft') { p.x = clamp(p.x, LIFT.x - LIFT.w + r, LIFT.x + LIFT.w - r); p.z = clamp(p.z, LIFT.z + LIFT.dz - 1.5 + r, LIFT.z + LIFT.dz + 1.5 - r); }
   return hit;
 }
@@ -141,10 +141,11 @@ export class Prop {
 }
 export let onBump = null, onLoop = null, onLost = null; export const hooks = (a, b, c) => { onBump = a; onLoop = b; onLost = c; };
 const SPARE = 30; export function copyProp(o) { const im = inst[o.type]; let c; const mine = im.list.filter(q => q.copy && !q.held); if (im.list.length >= im.room) { c = mine[0]; if (!c) return null; mine.push(c); im.list.push(im.list.splice(im.list.indexOf(c), 1)[0]); im.list.forEach(q => q.dirty = true); c.wake(); c.p.copy(o.p); } else { c = new Prop(o.type, o.p.x, 0, o.p.z); c.copy = true; c.p.copy(o.p); im.list.push(c); c.wake(); } c.home = [...o.home]; c.dirty = true; return c; }
-export function uncopy() { for (const n in inst) { const l = inst[n].list; for (let i = l.length; i--;) if (l[i].copy && !l[i].held) { props.splice(props.indexOf(l[i]), 1); l.splice(i, 1); } } }
+export function uncopy() { for (const n in inst) { const l = inst[n].list; for (let i = l.length; i--;) if (l[i].copy && !l[i].held) { if (l[i].box) dropBox(l[i].box); props.splice(props.indexOf(l[i]), 1); l.splice(i, 1); } } }
 // What the camera can see. Things outside it are skipped, and so is everything far above you when you are down the Drop.
 export const EYE = { p: new T.Vector3(), w: 99, h: 99, deep: false }; const CUP = new T.Vector3().crossVectors(VIEW.back, VIEW.right);
-export const seen = (p, m) => { const x = p.x - EYE.p.x, y = p.y - EYE.p.y, z = p.z - EYE.p.z; return Math.abs(x * VIEW.right.x + z * VIEW.right.z) < EYE.w + m && Math.abs(x * CUP.x + y * CUP.y + z * CUP.z) < EYE.h + m && !(EYE.deep && y > 11); };
+export const gone = p => EYE.deep && p.y > -.3 && p.y - EYE.p.y > 5; // it stood on the floor that has just opened up
+export const seen = (p, m) => { if (gone(p)) return false; const x = p.x - EYE.p.x, y = p.y - EYE.p.y, z = p.z - EYE.p.z; return Math.abs(x * VIEW.right.x + z * VIEW.right.z) < EYE.w + m && Math.abs(x * CUP.x + y * CUP.y + z * CUP.z) < EYE.h + m && !(EYE.deep && y > 11); };
 export function drawProps() { for (const n in inst) { const im = inst[n]; let ch = false, k = 0; for (const o of im.list) { if (region(o.p.z) !== G.view || !seen(o.p, 2.6)) { o.slot = -1; continue; } if (o.dirty || o.slot !== k) { im.setMatrixAt(k, M4.compose(o.p, o.q, V1)); o.dirty = o.awake || !!o.held; o.slot = k; ch = true; } k++; } im.count = im.ol.count = k; im.visible = im.ol.visible = k > 0; if (ch) im.instanceMatrix.needsUpdate = true; } } // only the floor you are on is drawn
 
 /* ---------- the office ---------- */
@@ -226,9 +227,9 @@ export function build(more) {
 
 /* ---------- finding the way ---------- */
 export function path(X0, Z0, X1, Z1) {
-  const F = floorOf(Z0); if (!F || floorOf(Z1) !== F) return null; const n = 1 / (F.cell || .5), GX = (F.x1 - F.x0) * n, GZ = F.d * n, x0 = X0 - F.x0, x1 = X1 - F.x0, z0 = Z0 - F.z, z1 = Z1 - F.z, hx = HOLE.x - F.x0;
+  const F = floorOf(Z0); if (!F || floorOf(Z1) !== F) return null; const W = F.wing ? .5 : .3, n = 1 / (F.cell || .5), GX = (F.x1 - F.x0) * n, GZ = F.d * n, x0 = X0 - F.x0, x1 = X1 - F.x0, z0 = Z0 - F.z, z1 = Z1 - F.z, hx = HOLE.x - F.x0;
   const block = new Uint8Array(GX * GZ), fill = (a, b, c, d) => { for (let i = Math.max(0, Math.floor(a * n + .5)); i < Math.min(GX, Math.ceil(b * n - .5)); i++) for (let j = Math.max(0, Math.floor(c * n + .5)); j < Math.min(GZ, Math.ceil(d * n - .5)); j++) block[j * GX + i] = 1; };
-  for (const q of F.wing ? wingBoxes : boxes) { if (q.y0 > 1 || q.y1 < .5 || q.z1 < F.z || q.z0 > F.z + F.d) continue; fill(q.x0 - F.x0 - .3, q.x1 - F.x0 + .3, q.z0 - F.z - .3, q.z1 - F.z + .3); }
+  for (const q of F.wing ? wingBoxes : boxes) { if (q.y0 > (F.wing ? 1.65 : 1) || q.y1 < .5 || q.z1 < F.z || q.z0 > F.z + F.d) continue; fill(q.x0 - F.x0 - W, q.x1 - F.x0 + W, q.z0 - F.z - W, q.z1 - F.z + W); }
   if (F.wing) fill(DROP.x0 - 1.5, DROP.x1 + 1.5, DROP.z0 - F.z - 1.5, DROP.z1 - F.z + 1.5); else
   for (let i = Math.floor((hx - 2) * 2); i < (hx + 2) * 2; i++) for (let j = Math.floor((HOLE.z - 2) * 2); j < (HOLE.z + 2) * 2; j++) if (Math.hypot(i / 2 + .25 - hx, j / 2 + .25 - HOLE.z) < 1.9) block[j * GX + i] = 1;
   const id = (x, z) => clamp(Math.floor(z * n), 0, GZ - 1) * GX + clamp(Math.floor(x * n), 0, GX - 1), a = id(x0, z0), b = id(x1, z1), from = new Int32Array(GX * GZ).fill(-1), q = [b]; from[b] = b; // search from the goal back to the start

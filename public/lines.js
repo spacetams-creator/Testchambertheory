@@ -149,6 +149,7 @@ const LINES = {
   kev_short: { t: "Kevin has found *a shortcut*. It was a shelf." },
   fork_up: { t: "The forklift came back *up*. We did not order a return." },
   fork_drop: { t: "You delivered a forklift to *the bottom*. Nobody ordered it." },
+  fork_drop2: { t: "A forklift went to *the bottom*. Nobody ordered it." },
   fork_crash: { t: "The wall *did not move*. It has the right of way." },
   rack_go: { t: "That was *one shelf*. They stand quite close together." },
   rack_all: { t: "That was *the whole row*. Everything is now much easier to reach." },
@@ -166,8 +167,10 @@ const LINES = {
   control: { t: "That is the control group. *Nothing happens to it.* That is the point." },
   stock: { t: "It is *stocktaking day*. The stock has heard." },
   stock_end: { t: "Stocktaking is over. We are *missing most of it*." },
+  stock_some: { t: "Stocktaking is over. A few boxes have *resigned*." },
   stock_ok: { t: "Stocktaking is over. Everything is here. *We don't know why.*" },
   order: { t: "A delivery is arriving. *It is above you.*" },
+  order_auto: { t: "That was *one* stapler. There was a decimal point." },
   order_end: { t: "You ordered *one* stapler. There was a decimal point." },
   shelf: { t: "You are *on a shelf*. Please wait to be picked." },
   all: { t: "You have caused *every incident* we had. We will make more." }

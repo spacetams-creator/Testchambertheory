@@ -1,6 +1,6 @@
 // Everything that can go wrong. Each machine has a button, and Kevin can press it too.
 import * as T from './three.module.min.js';
-import { G, scene, COL, VIEW, merge, mesh, vmat, sign, B, Y, O, clamp, lerp, rnd, boxes, solid, groundAt, region, throughHatch, props, HOLE, MOON, LIFT, HATCH, SX, SZ, devices, moonDisc, rings, lids, FLOORS, STOPS, byId, floorOf, below, upside, CHUTE, ROOFS, CEIL, copyProp, uncopy, hutParts, rungs, domMesh, eye, hooks } from './world.js';
+import { G, scene, COL, VIEW, merge, mesh, vmat, sign, B, Y, O, clamp, lerp, rnd, boxes, solid, groundAt, region, throughHatch, props, HOLE, MOON, LIFT, HATCH, SX, SZ, devices, moonDisc, rings, lids, FLOORS, STOPS, byId, floorOf, below, upside, CHUTE, ROOFS, CEIL, copyProp, uncopy, hutParts, rungs, domMesh, eye, hooks, gone } from './world.js';
 import { people, ev, Person, giveCrown, removePerson } from './people.js';
 import { ceilings, weatherArm, soupPot } from './floors.js';
 import { say, hit, wind } from './audio.js';
@@ -14,7 +14,7 @@ export const near = (p, r = 15) => Math.hypot(S.you.p.x - p.x, S.you.p.z - p.z) 
 
 /* ---------- the machines ---------- */
 let caps; const topOf = d => d.y ?? .98;
-export function machine(id, x, z, label, act, o = {}) { const d = { id, x, z, label, act, down: 0, base: 0, ...o }; devices.push(d); if (!o.bare) { mesh([[B(.62, .84, .5), '#565b5f', 0, .42, 0], [B(.72, .08, .6), '#9a9d9c', 0, .88, 0], [B(.64, .16, .52), COL.yel, 0, .7, 0], ...[-.24, -.08, .08, .24].map(a => [B(.07, .16, .53), COL.ink, a, .7, 0]), ...[-.16, 0, .16].map(a => [B(.65, .16, .07), COL.ink, 0, .7, a]), [B(.36, .2, .02), COL.white, 0, .42, .26], [B(.26, .03, .02), COL.red, 0, .45, .265], [B(.2, .02, .02), COL.ink, 0, .39, .265]], x, d.base, z).userData.pit = d.base < 0; solid(x, z, .62, .5, .9, d.base); } return d; }
+export function machine(id, x, z, label, act, o = {}) { const d = { id, x, z, label, act, down: 0, base: 0, ...o }; devices.push(d); if (!o.bare) { d.m = mesh([[B(.62, .84, .5), '#565b5f', 0, .42, 0], [B(.72, .08, .6), '#9a9d9c', 0, .88, 0], [B(.64, .16, .52), COL.yel, 0, .7, 0], ...[-.24, -.08, .08, .24].map(a => [B(.07, .16, .53), COL.ink, a, .7, 0]), ...[-.16, 0, .16].map(a => [B(.65, .16, .07), COL.ink, 0, .7, a]), [B(.36, .2, .02), COL.white, 0, .42, .26], [B(.26, .03, .02), COL.red, 0, .45, .265], [B(.2, .02, .02), COL.ink, 0, .39, .265]], x, d.base, z); d.m.userData.pit = d.base < 0; solid(x, z, .62, .5, .9, d.base); } return d; }
 export const E = { plug: [], setups: [], undoPlug: [], bigs: [], stat: { buttons: 0, lost: 0, thrown: 0, falls: 0, stamps: 0 }, moon: 0, earth: 0, dom: 0, sentry: 0, sentryCd: 0, bullets: [], kevT: 38, kevN: 0, shoves: 0, garyOut: 0, small: new Map(), flat: 0, inLoop: () => people.filter(p => p.state === 'loop').length };
 export function setup(you, kevin, gary, pam) {
   Object.assign(S, { you, kevin, gary, pam });
@@ -149,6 +149,7 @@ function more(dt, real) {
   const you = S.you, F = floorOf(you.p.z); E.flash = Math.max(0, (E.flash || 0) - real); bolt.visible = E.flash > .2;
   if (S.started && F && you.state !== 'loop' && you.state !== 'soup' && you.p.y > -.5) { if (E.loopF && E.loopF !== F) { inc('holefloor'); say('hole_floor', { force: true, every: 20 }); } E.loopF = null; if (F !== E.floor) { E.floor = F; E.floorN = (E.floorN || 0) + 1; if (F.id !== 'office') { inc(F.id); say('at_' + F.id, { every: 9999 }); } } if (F.id === 'roof' && you.ground && you.p.y > -.1 && (you.p.x > 40 || you.p.x < 10 || you.p.z > 207)) { if (!E.away) { E.away = 1; inc('other'); say('other', { every: 90 }); } } else if (you.ground) E.away = 0; } else if (you.state === 'loop' && !E.loopF) E.loopF = you.floor0;
   if (E.rew) playBack(real); else if (dt) record(dt); soup(dt); if (dt) { returning(dt); thunder(dt); if (E.weather && (E.wT -= dt) <= 0) setWeather(0); }
+  if (E.warn > 0 && F?.wing) E.warn = 0; // nothing turns over in the wing
   if (E.warn > 0 && dt) { S.cards.push(['GRAVITY', 'off in ' + E.warn.toFixed(0) + ' s', 0]); E.warn -= dt; if (E.warn <= 0) { E.warn = 0; if (G.ride) E.warn = 1; else gravityOn(); } }
   if (E.flip && dt) { E.flip -= dt; S.cards.push(['GRAVITY: MAINTENANCE', 'back in ' + Math.max(0, E.flip).toFixed(0) + ' s', 0]); if (F && F.id !== 'roof' && !E.flipped.has(F)) flipFloor(F); if (E.flip < 41 && E.flip + dt >= 41) say('grav_on', { every: 5 }); if (E.flip <= 0) gravityOff(); } else if (dt && S.started && F && !F.wing && !E.warn && !E.moon && !G.ride && (E.gravT -= dt) <= 0) { E.gravT = 300; E.bigs[Math.random() * E.bigs.length | 0](); }
   for (const f of E.plug) f(dt, real);
@@ -161,7 +162,7 @@ function more(dt, real) {
 const m4 = new T.Matrix4(), q4 = new T.Quaternion(), one = new T.Vector3(1, 1, 1), up = new T.Vector3(0, 1, 0), p4 = new T.Vector3();
 export function update(dt, real) { // dt is 0 while time is stopped
   const you = S.you, C = S.cards; C.length = 0;
-  for (const d of caps) { d.down = Math.max(0, d.down - real * 2); d.cap.position.y = d.base + .97 - Math.sin(Math.min(1, d.down) * Math.PI) * .07; }
+  for (const d of caps) { d.down = Math.max(0, d.down - real * 2); d.cap.position.y = d.base + .97 - Math.sin(Math.min(1, d.down) * Math.PI) * .07; if (d.z > 560 && d.m) d.m.visible = d.cap.visible = !gone({ y: d.base }); }
   more(dt, real);
   if (G.frozen) { G.frozen -= real; C.push(['TIME: STOPPED', 'air left: ' + Math.max(0, G.frozen).toFixed(1) + ' s', 0]); if (G.frozen <= 0) { G.frozen = 0; endTime(!!floorOf(you.p.z)); } }
   // heating

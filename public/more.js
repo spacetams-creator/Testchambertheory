@@ -1,6 +1,6 @@
 // Floor -7, name badges, the portable hole, the fire drill, Employee of the Month and the daily shift.
 import * as T from './three.module.min.js';
-import { G, scene, COL, VIEW, merge, mesh, outline, vmat, sign, B, Y, O, clamp, lerp, rnd, solid, region, props, HOLE, LIFT, FLOORS, SEVEN, byId, floorOf, below, devices, spots, Prop, groundAt } from './world.js';
+import { G, scene, COL, VIEW, merge, mesh, outline, vmat, sign, B, Y, O, clamp, lerp, rnd, solid, region, props, HOLE, LIFT, FLOORS, SEVEN, byId, floorOf, below, devices, spots, Prop, groundAt, inDrop } from './world.js';
 import { people, ev, Person, newGear } from './people.js';
 import { S, E, INC, inc, machine, vol, foam } from './events.js';
 import { say, hit } from './audio.js';
@@ -80,7 +80,7 @@ export function shiftPanel(review) { deal(); const n = done(); $('review').hidde
 
 /* ---------- what the action button does ---------- */
 export function lookMore(y, face, held) {
-  if (held?.type === 'hole') return { k: 'place', label: 'Put the hole down', at: null, face }; if (held?.type === 'ext') return { k: 'spray', label: 'Spray', at: null, face };
+  if (held?.type === 'hole' && !(floorOf(y.p.z)?.wing && (y.p.y < -1 || inDrop(y.p.x + face.x * 1.5, y.p.z + face.z * 1.5)))) return { k: 'place', label: 'Put the hole down', at: null, face }; if (held?.type === 'ext') return { k: 'spray', label: 'Spray', at: null, face };
   if (held) return null; if (old.stay && dist(old.p, y.p) < 1.7) return { k: 'talk', label: 'Talk', at: [old.p.x, 1.95, old.p.z] };
   const h = G.ph; if (h && h.F === floorOf(y.p.z)) { const d = Math.hypot(h.x - y.p.x, h.z - y.p.z); if (d < 1.55 && y.p.y > -.2) return { k: 'takeHole', label: 'Pick up the hole', at: [h.x, h.wall ? 1.9 : .3, h.z] }; } return null; }
 export function actMore(t, drop, take) {

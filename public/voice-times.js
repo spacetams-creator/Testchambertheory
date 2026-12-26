@@ -148,6 +148,7 @@ const VOICE_TIMES = {
  "kev_short": 2.76,
  "fork_up": 3.22,
  "fork_drop": 3.26,
+ "fork_drop2": 3.0,
  "fork_crash": 2.86,
  "rack_go": 3.02,
  "rack_all": 3.7,
@@ -165,8 +166,10 @@ const VOICE_TIMES = {
  "control": 3.72,
  "stock": 2.78,
  "stock_end": 2.76,
+ "stock_some": 3.1,
  "stock_ok": 3.48,
  "order": 2.66,
+ "order_auto": 2.9,
  "order_end": 2.93,
  "shelf": 2.52,
  "all": 3.14
