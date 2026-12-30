@@ -17,7 +17,7 @@ It is played on phones and computers. Everything players get is in `public/`, se
 2. Make the change in `public/`. There is no build step and there are no dependencies: plain JavaScript modules and a local copy of three.js. Keep it so.
 3. If you added or changed narrator lines, record them: `bash tools/record-voice.sh id1 id2`. It takes a few minutes the first time, so give the command a 10 minute limit. It also updates `voice-times.js`. Never edit that file, or an mp3, by hand.
 4. Run the check: `npm ci --prefix tools` once, then `node tools/check.mjs` (about a minute, give it 5). It plays every floor and presses every button at computer and phone size. Fix what it finds. Never weaken the check to make it pass.
-5. Look at the pictures it leaves in `.shots/`. For something new, take your own pictures: `node tools/look.mjs magnet "at(36.6, 6.2); press('magnet'); run(3)"` puts the player there, presses that machine, lets three seconds pass and saves the picture at phone and computer size. The top of `tools/look.mjs` says what else it can do.
+5. Look at the pictures it leaves in `.shots/`. For something new, take your own pictures: `node tools/look.mjs magnet "at(36.6, 6.2); press('magnet'); run(3)"` puts the player there, presses that machine, lets three seconds pass and saves the picture at phone and computer size. A first visit or a first press puts a banner across the picture for 3.6 seconds: use `run(4)` to let it pass. The top of `tools/look.mjs` says what else it can do.
 6. In your summary, say what you could not check. You can't hear the narrator and you have no real phone.
 
 ## The code
@@ -36,17 +36,20 @@ It is played on phones and computers. Everything players get is in `public/`, se
 | `audio.js`, `lines.js`, `voice-times.js` | Sound, every narrator line, and how long each recording is |
 
 Lines are long and dense on purpose. Match the style of the file you are in, and don't reformat code you are not changing.
-Units are metres and seconds. `x` and `z` are the floor, `y` is up. All floors exist at once, side by side along `z`; `floorOf(z)` and `region(z)` tell where something is.
+Units are metres and seconds. `x` and `z` are the floor, `y` is up. All floors exist at once, side by side along `z`: office 0, cafeteria 60, basement 120, roof 180, Management 320, Floor -7 440, Testing Wing 600 (in code, `byId('cafe').z`). `floorOf(z)` and `region(z)` tell where something is.
 
 To add something, use the hooks instead of editing the main loop. `things.js` and `more.js` are good examples to copy from.
 
 - `machine(id, x, z, () => 'Label', by => { … })` is a pedestal with a red button. Kevin presses them too, unless it has `kev: 0`. Create it inside `E.setups.push(() => { … })`.
 - `E.plug.push((dt, real) => { … })` runs every frame. `dt` is 0 while time is stopped.
 - `INC.push({ id, name, hint })` adds an incident to the log, and `inc('id')` marks it as found.
-- `say('id')` speaks a line. `{ force: true }` interrupts, `{ every: seconds }` limits repeats.
+- `say('id', { force: true, every: 6 })` speaks a line. `force` interrupts the narrator. The same line is never repeated within `every` seconds, not even with `force`, and `every` is 25 if you leave it out, so give a machine a low number.
 - `E.undoPlug.push(u => { if (active) u.push(['Label', stop]); })` adds an undo button.
 - `E.bigs.push(() => { … })` adds a big event that starts by itself now and then.
 - Large files (`world.js`, `main.js`) hold shared pieces such as `solid` (collision), `mesh`, `merge` and `sign`. Search before you write a new one.
+- `machine(…, { bare: 1, y: 2.4 })` leaves out the pedestal for a machine you build yourself with `mesh`. `y` is the height of its label.
+- `S.cards.push(['TITLE', 'value', 0])` in `E.plug`, every frame, shows a card at the top left (1 instead of 0 for a green tick). Only the first four are shown.
+- `person.say('text.', 2)` shows a speech bubble for 2 seconds. It is not the narrator and needs no recording.
 
 ## Rules learned from players
 
@@ -55,10 +58,11 @@ To add something, use the hooks instead of editing the main loop. `things.js` an
 - Everything must work by touch: buttons of at least 44 px, nothing hidden under the narrator's text, and every panel can be closed on a small phone.
 - Phones are slow. Merge static geometry into one mesh, reuse materials, and let nothing run on floors the player is not on.
 - Never leave the player stuck: no locked state without a way out.
+- One error in a frame stops the game for good. Think of Kevin pressing your machine, of the player holding something, and of stopped time.
 
 ## The look
 
-- A fixed camera from above at an angle (28° down, turned 56°). It is measured from the videos, so don't change it.
+- A fixed camera from above at an angle (28° down, turned 56°). It is measured from the videos, so don't change it. You only see the tops of things and the sides facing +x and +z: put fronts, signs and buttons there, for example against the back wall (low `z`), facing +z.
 - Muted greys, a blue stripe on the walls, yellow and black hazard tape, old beige computers, plants and mugs. Yellow marks what matters, red is for buttons and failure. Take colours from `COL`.
 - People are flat black cut-outs with a round head, no face, a thin white outline and an ID badge. One accessory tells each of them apart.
 - Cards on screen are dark navy with a cyan left edge, a bold white italic title and a yellow italic value.

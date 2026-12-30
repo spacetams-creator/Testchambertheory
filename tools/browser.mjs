@@ -24,8 +24,11 @@ export async function start() {
       await page.addInitScript(() => {
         // CLOCK.stop() hands the clock to the script and CLOCK.go() gives it back. The game's own loop has to stop too: on a slow
         // machine it lowers the resolution, which wipes the canvas, and the picture comes out plain green.
-        const raf = window.requestAnimationFrame.bind(window); let next = null;
-        window.CLOCK = { async stop() { window.TCT.auto = false; window.requestAnimationFrame = f => { next = f; return 0; }; await new Promise(r => raf(() => raf(r))); }, go() { window.TCT.auto = true; window.requestAnimationFrame = raf; if (next) raf(next); next = null; } };
+        const raf = window.requestAnimationFrame.bind(window), clock = performance.now.bind(performance), later = window.setTimeout.bind(window); let next = null;
+        window.CLOCK = { async stop() { window.TCT.auto = false; window.requestAnimationFrame = f => { next = f; return 0; }; await new Promise(r => raf(() => raf(r))); }, 
+          // The narrator and the pauses between lines run on real time. slow() ties them to the steps instead, so a picture shows the line of that moment.
+          slow() { let now = clock(); const due = []; performance.now = () => now; window.setTimeout = (f, ms = 0) => { due.push({ f, at: now + ms }); return 0; }; this.pass = sec => { now += sec * 1000; for (const d of due.filter(d => d.at <= now)) { due.splice(due.indexOf(d), 1); d.f(); } }; }, pass() {},
+          go() { performance.now = clock; window.setTimeout = later; window.TCT.auto = true; window.requestAnimationFrame = raf; if (next) raf(next); next = null; } };
         const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { return get.call(this, k, /webgl/.test(k) ? { ...o, preserveDrawingBuffer: true } : o); };
       });
       return page;

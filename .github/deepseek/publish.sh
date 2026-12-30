@@ -8,13 +8,14 @@ if [ "$WORK" != success ] || [ ! -f "$in/reply.md" ]; then
 fi
 if [ ! -s "$in/change.patch" ]; then { cat "$in/reply.md"; printf '\n\nNo files were changed. [Log](%s)\n' "$run"; } | say "$NUMBER"; exit 0; fi
 
+case "$BRANCH" in main | '') echo 'DeepSeek may not write to main. Nothing was changed.' | say "$NUMBER"; exit 1 ;; esac
 trap 'printf "DeepSeek finished, but its change could not be put on the branch. Someone may have changed the branch meanwhile: ask again. [Log](%s)\n" "$run" | say "$NUMBER"' ERR
 git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 if git rev-parse -q --verify "origin/$BRANCH" >/dev/null; then git checkout -q -B "$BRANCH" "origin/$BRANCH"; else git checkout -q -b "$BRANCH"; fi
-git apply --index --binary "$in/change.patch"; git commit -q -m "$TITLE" -m "Written by DeepSeek in OpenCode. $run"; git push -q origin "HEAD:refs/heads/$BRANCH"; trap - ERR
+git apply --index --binary --exclude='.github/*' "$in/change.patch"; git commit -q -m "$TITLE" -m "Written by DeepSeek in OpenCode. $run"; git push -q origin "HEAD:refs/heads/$BRANCH"; trap - ERR
 
 mark=$([ "$(cat "$in/check.status")" = 0 ] && echo '✅ The game check passed.' || echo '❌ The game check found problems.')
-{ cat "$in/reply.md"; printf '\n\n---\n%s\n\n<details><summary>Game check</summary>\n\n```\n' "$mark"; tail -c 20000 "$in/check.txt"; printf '```\n</details>\n\nNot live yet. Next: ask Claude in the project to review this pull request. To change something first, comment here starting with `/oc`.\n\n[Log](%s)\n' "$run"; } > "$in/body.md"
+{ cat "$in/reply.md"; printf '\n\n---\n%s\n\n<details><summary>Game check</summary>\n\n```\n' "$mark"; tail -c 15000 "$in/check.txt" | iconv -c -f utf-8 -t utf-8; printf '```\n</details>\n\nNot live yet. Next: ask Claude in the project to review this pull request. To change something first, comment here starting with `/oc`.\n\n[Log](%s)\n' "$run"; } > "$in/body.md"
 if [ -n "$PR" ]; then say "$PR" < "$in/body.md"; [ "$PR" = "$NUMBER" ] || echo "Updated #$PR." | say "$NUMBER"; exit 0; fi
 printf '\nCloses #%s\n' "$NUMBER" >> "$in/body.md"
 if url=$(gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$in/body.md"); then echo "Ready to review: $url" | say "$NUMBER"

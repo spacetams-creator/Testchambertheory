@@ -8,6 +8,7 @@
   "permission": {
     "external_directory": { "*": "deny", "/tmp/**": "allow" },
     "question": "deny",
+    "webfetch": "deny",
     "doom_loop": "deny",
     "bash": { "*": "allow", "git push*": "deny", "git commit*": "deny", "gh *": "deny" }
   }
