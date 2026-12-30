@@ -66,7 +66,7 @@ To add something, use the hooks instead of editing the main loop. `things.js` an
 - Muted greys, a blue stripe on the walls, yellow and black hazard tape, old beige computers, plants and mugs. Yellow marks what matters, red is for buttons and failure. Take colours from `COL`.
 - People are flat black cut-outs with a round head, no face, a thin white outline and an ID badge. One accessory tells each of them apart.
 - Cards on screen are dark navy with a cyan left edge, a bold white italic title and a yellow italic value.
-- Holes have one warm orange ring and the sentry is an orange box on three legs. These are this game's own designs: don't add blue and orange pairs of portals, a portal gun or a white sentry.
+- Holes have one warm orange ring and the sentry is an orange box on three legs. Keep both that way.
 
 ## The people
 
