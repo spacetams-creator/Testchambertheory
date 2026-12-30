@@ -17,7 +17,7 @@ It is played on phones and computers. Everything players get is in `public/`, se
 2. Make the change in `public/`. There is no build step and there are no dependencies: plain JavaScript modules and a local copy of three.js. Keep it so.
 3. If you added or changed narrator lines, record them: `bash tools/record-voice.sh id1 id2`. It takes a few minutes the first time, so give the command a 10 minute limit. It also updates `voice-times.js`. Never edit that file, or an mp3, by hand.
 4. Run the check: `npm ci --prefix tools` once, then `node tools/check.mjs` (about a minute, give it 5). It plays every floor and presses every button at computer and phone size. Fix what it finds. Never weaken the check to make it pass.
-5. Look at the pictures it leaves in `.shots/`. For something new, take your own picture of it (see below), at phone size too.
+5. Look at the pictures it leaves in `.shots/`. For something new, take your own pictures: `node tools/look.mjs magnet "at(36.6, 6.2); press('magnet'); run(3)"` puts the player there, presses that machine, lets three seconds pass and saves the picture at phone and computer size. The top of `tools/look.mjs` says what else it can do.
 6. In your summary, say what you could not check. You can't hear the narrator and you have no real phone.
 
 ## The code
@@ -85,21 +85,3 @@ He speaks for the facility: calm, deadpan, never excited. No exclamation marks, 
 - End on the smallest thing: "Pam *didn't notice*."
 
 Jokes carry over: what was broken once stays part of the story.
-
-## Taking a picture of something new
-
-`window.TCT` drives the game from a script. Save this as `/tmp/look.mjs`, change the middle, and run `node /tmp/look.mjs` from the root of the repository:
-
-```js
-import { createRequire } from 'node:module'; import { spawn } from 'node:child_process';
-const { chromium } = createRequire(process.cwd() + '/tools/')('playwright-core');
-const web = spawn('python3', ['-m', 'http.server', '8123', '-d', 'public'], { stdio: 'ignore' }); await new Promise(r => setTimeout(r, 1500));
-const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const p = await b.newPage({ viewport: { width: 390, height: 844 } }); p.on('pageerror', e => console.log(e.stack));
-await p.goto('http://127.0.0.1:8123/'); await p.waitForFunction(() => window.TCT); await p.click('#start');
-await p.evaluate(() => {
-  const T = window.TCT, run = s => { for (let i = 0; i < s * 25; i++) T.tick(.04); }; T.auto = false; // you move the clock now
-  T.you.teleport(36.6, 0, 6.2); run(1); T.press(T.devices.find(d => d.id === 'magnet'), T.you); run(3);
-});
-await p.screenshot({ path: '.shots/look.png' }); await b.close(); web.kill();
-```
