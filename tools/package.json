@@ -1,0 +1,8 @@
+{
+  "name": "tools",
+  "private": true,
+  "description": "What the game check needs. The game itself has no dependencies and no build step.",
+  "type": "module",
+  "scripts": { "check": "node check.mjs" },
+  "dependencies": { "playwright-core": "1.66.1" }
+}
